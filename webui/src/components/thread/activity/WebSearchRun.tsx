@@ -16,7 +16,7 @@ export function WebSearchRun({ run, turnActive }: { run: WebSearchRunModel; turn
   const label = presentWebSearchAction(run.query, status);
 
   return (
-    <ul className="space-y-1" data-testid="activity-web-search-run">
+    <ul className="space-y-0.5" data-testid="activity-web-search-run">
       <ActivityStep
         as="li"
         icon={status === "error" ? AlertCircle : Search}

@@ -1,8 +1,5 @@
 import {
   AlertCircle,
-  Check,
-  ChevronRight,
-  CircleDashed,
   FileSearch,
   FolderOpen,
   ListTree,
@@ -16,15 +13,12 @@ import { ActivityEvidencePreview } from "@/components/thread/activity/ActivityEv
 import { ActivityStep } from "@/components/thread/activity/ActivityStep";
 import { redactActivityText } from "@/components/thread/activity/activity-text";
 import {
-  compactGenericToolPath,
   describeGenericToolRun,
   type GenericToolRunItem,
   type GenericToolStatus,
   type ToolFamily,
-  type ToolField,
 } from "@/components/thread/activity/generic-tool-model";
 import type { ActivityEvidence } from "@/lib/activity-timeline";
-import { cn } from "@/lib/utils";
 
 interface GenericToolRunModel {
   status: GenericToolStatus;
@@ -36,13 +30,9 @@ interface GenericToolRunModel {
 
 export function GenericToolRun({ items }: { items: GenericToolRunItem[] }) {
   const model = useMemo(() => buildModel(items), [items]);
-  const ActivityIcon = model.icon;
-  const StatusIcon = model.status === "error"
-    ? AlertCircle
-    : model.status === "running"
-      ? CircleDashed
-      : Check;
   const evidence = uniqueEvidence(items.flatMap((item) => item.evidence ?? []));
+  const label = [model.label, model.detail].filter(Boolean).join(" ");
+  const error = safeError(items);
 
   return (
     <li
@@ -50,108 +40,20 @@ export function GenericToolRun({ items }: { items: GenericToolRunItem[] }) {
       data-status={model.status}
       data-testid="activity-generic-tool-run"
     >
-      <details className="group/generic-tool-run">
-        <summary
-          className="cursor-pointer list-none rounded-[5px] outline-none transition-colors hover:bg-muted/26 focus-visible:ring-2 focus-visible:ring-ring/30 [&::-webkit-details-marker]:hidden"
-          aria-label={`Technical details for ${model.label}`}
-        >
-          <ActivityStep
-            marker={(
-              <span className="relative grid h-4 w-4 place-items-center">
-                <ActivityIcon
-                  className={cn(
-                    "h-3.5 w-3.5",
-                    model.status === "error"
-                      ? "text-destructive/78"
-                      : model.status === "running"
-                        ? "text-muted-foreground/72"
-                        : "text-muted-foreground/48",
-                  )}
-                  aria-hidden
-                />
-                <StatusIcon
-                  className={cn(
-                    "absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full bg-background",
-                    model.status === "error"
-                      ? "text-destructive/82"
-                      : model.status === "running"
-                        ? "animate-spin text-muted-foreground/58"
-                        : "text-emerald-500/78",
-                  )}
-                  strokeWidth={2.4}
-                  aria-hidden
-                />
-              </span>
-            )}
-            active={model.status === "running"}
-            tone={model.status === "error" ? "error" : model.status === "done" ? "success" : "active"}
-            label={model.label}
-            detail={model.detail}
-            aside={(
-              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/62">
-                {model.aside ? <span>{model.aside}</span> : null}
-                <ChevronRight
-                  className="h-3.5 w-3.5 transition-transform duration-150 group-open/generic-tool-run:rotate-90"
-                  aria-hidden
-                />
-              </span>
-            )}
-          />
-        </summary>
-
-        <div className="mb-1.5 ml-[1.625rem] mt-1 border-l border-border/45 pl-3 text-[11px] leading-[17px] text-muted-foreground/72">
-          <p className="mb-1 font-medium text-foreground/64">Technical details</p>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
-            <dt>Tool</dt>
-            <dd className="min-w-0 font-mono text-foreground/68">{uniqueToolNames(items).join(", ")}</dd>
-            {technicalFields(items).map((field) => (
-              <ToolDetailField key={`${field.label}:${field.values.join("|")}`} field={field} />
-            ))}
-            {model.status === "error" ? (
-              <>
-                <dt className="text-destructive/75">Error</dt>
-                <dd className="min-w-0 break-words text-destructive/78">
-                  {safeError(items) || "Tool call failed"}
-                </dd>
-              </>
-            ) : null}
-          </dl>
-        </div>
-      </details>
+      <ActivityStep
+        icon={model.status === "error" ? AlertCircle : model.icon}
+        active={model.status === "running"}
+        tone={model.status === "error" ? "error" : model.status === "done" ? "success" : "active"}
+        label={label}
+        aside={model.aside ? (
+          <span className="text-[11px] text-muted-foreground/62">{model.aside}</span>
+        ) : null}
+        title={error ? `${label}: ${error}` : label}
+      />
       {evidence.length ? (
         <ActivityEvidencePreview evidence={evidence} className="ml-[1.625rem] mt-1" />
       ) : null}
     </li>
-  );
-}
-
-function ToolDetailField({ field }: { field: { label: string; values: string[]; paths: boolean } }) {
-  const displayValue = (value: string) => {
-    const redacted = redactActivityText(value);
-    return field.paths ? compactGenericToolPath(redacted) : redacted;
-  };
-
-  return (
-    <>
-      <dt>{field.label}</dt>
-      <dd className="min-w-0">
-        {field.values.length === 1 ? (
-          <code className="break-words font-mono text-foreground/68" title={field.paths ? displayValue(field.values[0]) : undefined}>
-            {displayValue(field.values[0])}
-          </code>
-        ) : (
-          <ul className="space-y-0.5">
-            {field.values.map((value, index) => (
-              <li key={`${value}:${index}`}>
-                <code className="break-words font-mono text-foreground/68" title={field.paths ? displayValue(value) : undefined}>
-                  {displayValue(value)}
-                </code>
-              </li>
-            ))}
-          </ul>
-        )}
-      </dd>
-    </>
   );
 }
 
@@ -170,30 +72,6 @@ function activityIcon(family: ToolFamily): LucideIcon {
   if (family === "read") return FolderOpen;
   if (family === "memory") return MemoryStick;
   return Play;
-}
-
-function technicalFields(items: GenericToolRunItem[]) {
-  const query = uniqueValues(items, ["query"]);
-  const pattern = uniqueValues(items, ["pattern"]);
-  const glob = uniqueValues(items, ["glob"]);
-  const paths = uniqueValues(items, ["path", "file_path", "url"]);
-  return [
-    { label: "Query", values: query, paths: false },
-    { label: "Pattern", values: pattern, paths: false },
-    { label: "Glob", values: glob, paths: false },
-    { label: paths.length > 1 ? "Files" : "File", values: paths, paths: true },
-  ].filter((field) => field.values.length > 0);
-}
-
-function uniqueValues(items: GenericToolRunItem[], keys: ToolField["key"][]): string[] {
-  const values = items.flatMap((item) => item.trace.fields)
-    .filter((field) => keys.includes(field.key))
-    .map((field) => field.value);
-  return [...new Set(values)];
-}
-
-function uniqueToolNames(items: GenericToolRunItem[]): string[] {
-  return [...new Set(items.map((item) => item.trace.name))];
 }
 
 function safeError(items: GenericToolRunItem[]): string | undefined {

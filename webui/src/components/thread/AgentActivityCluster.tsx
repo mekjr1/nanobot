@@ -760,7 +760,7 @@ function ActivityTraceList({
   flushGenericItems("tail");
 
   return (
-    <ul className="space-y-1">
+    <ul className="space-y-0.5">
       {items}
     </ul>
   );
@@ -933,7 +933,7 @@ function ActivityTraceTimeline({
 
   if (!items.length) return null;
   return (
-    <section className="min-w-0 py-0.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200">
+    <section className="min-w-0 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200">
       {items}
     </section>
   );
@@ -967,8 +967,7 @@ function ActivityTraceRow({
         marker={<TraceIconMark trace={trace} fallbackIcon={Icon} active={rowActive} />}
         active={rowActive && trace.kind !== "done"}
         tone={status === "error" ? "error" : status === "done" ? "success" : "active"}
-        label={trace.label}
-        detail={trace.detail}
+        label={[trace.label, trace.detail].filter(Boolean).join(" ")}
         aside={status === "error" ? <AlertCircle className="h-3 w-3 text-destructive/75" aria-hidden /> : null}
         title={state?.error
           ? safeActivityDetail(state.error)
@@ -1496,7 +1495,7 @@ function CliRunGroup({
 }) {
   if (runs.length === 0) return null;
   return (
-    <ul className="space-y-1" data-testid="activity-cli-runs">
+    <ul className="space-y-0.5" data-testid="activity-cli-runs">
       {runs.map((run) => (
         <CliRunRow
           key={run.key}
@@ -1518,34 +1517,16 @@ function CliRunRow({ run, active, app }: { run: CliRunSummary; active: boolean; 
   const logoUrls = useMemo(() => logoFallbackUrls(app?.logo_url), [app?.logo_url]);
   const { logoUrl, onLogoError, onLogoLoad } = useLogoFallback(logoUrls);
   const displayName = app?.display_name || titleFromPresetName(run.name);
-  const action = failed ? "Failed" : rowActive ? "Running" : "Completed";
+  const action = failed ? "Could not use" : rowActive ? "Using" : "Used";
+  const label = `${action} ${displayName}${args ? ` · ${args}` : ""}`;
 
   return (
     <ActivityStep
       as="li"
       active={rowActive}
       tone={failed ? "error" : rowActive ? "active" : run.status === "done" ? "success" : "neutral"}
-      title={`${displayName} · ${action}${args ? ` ${args}` : ""}${error ? ` · ${error}` : ""}`}
-      label={<span className="block truncate">{displayName}</span>}
-      detail={(
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className={cn(
-            "shrink-0 text-[12px]",
-            failed ? "text-destructive/72" : "text-foreground/76",
-          )}>
-            {action}
-          </span>
-          {error ? (
-            <span className="min-w-0 truncate text-[12px] text-destructive/72">
-              {error}
-            </span>
-          ) : args ? (
-            <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground/72">
-              {args}
-            </span>
-          ) : null}
-        </span>
-      )}
+      title={`${label}${error ? ` · ${error}` : ""}`}
+      label={label}
       aside={failed ? <AlertCircle className="h-3 w-3 text-destructive/75" aria-hidden /> : null}
       marker={(
         <span
@@ -1593,7 +1574,7 @@ function McpRunGroup({
 }) {
   if (runs.length === 0) return null;
   return (
-    <ul className="space-y-1" data-testid="activity-mcp-runs">
+    <ul className="space-y-0.5" data-testid="activity-mcp-runs">
       {runs.map((run) => (
         <McpRunRow
           key={run.key}
@@ -1619,27 +1600,15 @@ function McpRunRow({ run, active, preset }: { run: McpRunSummary; active: boolea
     failed ? "error" : rowActive ? "running" : "done",
   );
   const error = run.error ? safeActivityDetail(run.error) : "";
+  const label = `${activity.action}${activity.target ? ` ${activity.target}` : ""} · ${displayName}`;
 
   return (
     <ActivityStep
       as="li"
       active={rowActive}
       tone={failed ? "error" : rowActive ? "active" : run.status === "done" ? "success" : "neutral"}
-      title={`${displayName} · ${activity.action}${activity.target ? ` ${activity.target}` : ""}${error ? ` · ${error}` : ""}`}
-      label={<span className="block max-w-[12rem] truncate">{displayName}</span>}
-      detail={(
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span
-            className={cn(
-              "min-w-0 truncate text-[12px]",
-              run.error ? "text-destructive/72" : "text-foreground/82",
-            )}
-          >
-            {activity.action}
-            {activity.target ? ` ${activity.target}` : ""}
-          </span>
-        </span>
-      )}
+      title={`${label}${error ? ` · ${error}` : ""}`}
+      label={label}
       aside={failed ? <AlertCircle className="h-3 w-3 text-destructive/75" aria-hidden /> : null}
       marker={(
         <span

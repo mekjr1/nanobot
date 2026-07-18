@@ -71,7 +71,7 @@ export function FileEditGroup({
 }) {
   if (edits.length === 0) return null;
   return (
-    <ul className="space-y-1">
+    <ul className="space-y-0.5">
       {edits.map((edit) => {
         if (density === "diff-only" && canRenderDiff(edit, displayMode)) {
           return (
@@ -146,11 +146,8 @@ function FileEditRow({
   const failed = edit.status === "error";
   const hasCountedDiff = !failed && !edit.binary && hasVisibleDiffStats(edit);
   const showDiff = canRenderDiff(edit, displayMode);
-  const rawFailureDetail = failed ? cleanFileEditError(edit.error) : "";
-  const failureDetail = failed
-    ? formatFileEditError(edit.error)
-      || t("message.fileEditFailedFallback", { defaultValue: "File change was not applied." })
-    : "";
+  const failureTitle = failed ? formatFileEditError(edit.error) : "";
+  const action = fileEditAction(edit, editing, failed);
   const statusIcon = failed ? (
     <AlertCircle className="h-3 w-3" aria-hidden />
   ) : editing ? (
@@ -177,25 +174,25 @@ function FileEditRow({
       tone={failed ? "error" : editing ? "active" : "success"}
       className="text-xs"
       contentClassName={showDiff ? "min-w-0" : undefined}
-      title={rawFailureDetail || edit.absolute_path || edit.path}
+      title={failureTitle || edit.absolute_path || edit.path}
       label={edit.pending && !edit.path
         ? t("message.fileEditPreparing", { defaultValue: "Preparing file edit…" })
         : (
-          <FileReferenceChip
-            path={edit.path}
-            tooltipPath={edit.absolute_path}
-            previewPath={edit.absolute_path || edit.path}
-            onOpen={onOpenFilePreview}
-            display="path"
-            active={editing}
-            className="min-w-0"
-            textClassName="text-[12px]"
-            testId="activity-file-reference"
-          />
+          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
+            <span className="shrink-0">{action}</span>
+            <FileReferenceChip
+              path={edit.path}
+              tooltipPath={edit.absolute_path}
+              previewPath={edit.absolute_path || edit.path}
+              onOpen={onOpenFilePreview}
+              display="path"
+              active={editing}
+              className="min-w-0"
+              textClassName="text-[12px]"
+              testId="activity-file-reference"
+            />
+          </span>
         )}
-      detail={failed ? (
-        <span className="text-destructive/75">{failureDetail}</span>
-      ) : null}
       aside={hasCountedDiff ? <DiffPair added={edit.added} deleted={edit.deleted} /> : null}
     >
       {showDiff ? (
@@ -229,17 +226,22 @@ function cleanFileEditError(error?: string): string {
 function formatFileEditError(error?: string): string {
   const cleaned = cleanFileEditError(error);
   if (!cleaned) return "";
-
   if (/\bpermission denied\b/i.test(cleaned) || /\boperation not permitted\b/i.test(cleaned)) {
     return "No permission to change this location.";
   }
-
   return cleaned
     .replace(/^old_text not found in (.+)$/i, "Target text was not found in $1.")
     .replace(/^old_text appears multiple times in (.+)$/i, "Target text matched multiple places in $1.")
     .replace(/^file to (?:update|delete) does not exist: (.+)$/i, "File does not exist: $1.")
     .replace(/^path to (?:update|delete) is not a file: (.+)$/i, "Path is not a file: $1.")
     .slice(0, 180);
+}
+
+function fileEditAction(edit: FileEditSummary, editing: boolean, failed: boolean): string {
+  const deleting = edit.operation === "delete";
+  if (failed) return deleting ? "Could not delete" : "Could not edit";
+  if (editing) return deleting ? "Deleting" : "Editing";
+  return deleting ? "Deleted" : "Edited";
 }
 
 function FileUnifiedDiff({

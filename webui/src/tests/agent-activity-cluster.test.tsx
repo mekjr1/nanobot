@@ -879,13 +879,7 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    const cliRuns = screen.getByTestId("activity-cli-runs");
-    expect(cliRuns).toHaveTextContent("Blender");
-    expect(cliRuns).toHaveTextContent("Running");
-    expect(cliRuns).toHaveTextContent("--json --background scene.blend");
-    expect(screen.getByText("Blender").closest("li")).toContainElement(
-      screen.getByText("--json --background scene.blend"),
-    );
+    expect(screen.getByText("Using Blender · --json --background scene.blend")).toBeInTheDocument();
     expect(screen.getByTestId("activity-cli-logo-blender")).toBeInTheDocument();
     expect(screen.queryByText(/run_cli_app/)).not.toBeInTheDocument();
   });
@@ -934,8 +928,8 @@ describe("AgentActivityCluster", () => {
     );
 
     const searchRow = screen.getByText("Searched nanobot architecture").closest("li");
-    const cliRow = screen.getByText("Blender").closest("li");
-    const fetchRow = screen.getByText("Reading").closest("li");
+    const cliRow = screen.getByText("Used Blender · --json project new").closest("li");
+    const fetchRow = screen.getByText("Reading example.com/diagram").closest("li");
 
     expect(searchRow).not.toBeNull();
     expect(cliRow).not.toBeNull();
@@ -1104,9 +1098,12 @@ describe("AgentActivityCluster", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /github failed/i }));
 
-    expect(screen.getByTestId("activity-cli-runs")).toHaveTextContent("Failed");
-    expect(screen.getByTestId("activity-cli-runs")).toHaveTextContent("GitHub");
-    expect(screen.getByTestId("activity-cli-runs")).toHaveTextContent("Error: CLI app 'github' not found");
+    const row = screen.getByText("Could not use GitHub · --json repo view").closest(
+      '[data-testid="activity-step"]',
+    );
+    expect(row).toBeInTheDocument();
+    expect(row?.getAttribute("title")).toContain("CLI app 'github' not found");
+    expect(screen.queryByText("Error: CLI app 'github' not found")).not.toBeInTheDocument();
     expect(screen.queryByText("Ran CLI")).not.toBeInTheDocument();
   });
 
@@ -1135,12 +1132,7 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    const mcpRuns = screen.getByTestId("activity-mcp-runs");
-    expect(mcpRuns).toHaveTextContent("Browserbase");
-    expect(mcpRuns).toHaveTextContent("Opening example.com");
-    expect(screen.getByText("Browserbase").closest("li")).toContainElement(
-      screen.getByText("Opening example.com"),
-    );
+    expect(screen.getByText("Opening example.com · Browserbase")).toBeInTheDocument();
     expect(screen.queryByText("Using")).not.toBeInTheDocument();
     expect(screen.queryByText(/browser_navigate/)).not.toBeInTheDocument();
     expect(screen.getByTestId("activity-mcp-logo-browserbase")).toBeInTheDocument();
@@ -1165,8 +1157,7 @@ describe("AgentActivityCluster", () => {
 
     const favicon = screen.getByTestId("activity-web-favicon-auth0.com");
     expect(favicon.querySelector("img")?.getAttribute("src")).toContain("auth0.com");
-    expect(screen.getByText("Reading")).toBeInTheDocument();
-    expect(screen.getByText("auth0.com/blog/jwt-security-best-practices")).toBeInTheDocument();
+    expect(screen.getByText("Reading auth0.com/blog/jwt-security-best-practices")).toBeInTheDocument();
   });
 
   it("renders plain-text fetch progress with the site favicon", () => {
@@ -1186,8 +1177,7 @@ describe("AgentActivityCluster", () => {
     );
 
     expect(screen.getByTestId("activity-web-favicon-auth0.com")).toBeInTheDocument();
-    expect(screen.getByText("Reading")).toBeInTheDocument();
-    expect(screen.getByText("auth0.com/blog/jwt-security-best-practices")).toBeInTheDocument();
+    expect(screen.getByText("Reading auth0.com/blog/jwt-security-best-practices")).toBeInTheDocument();
   });
 
   it("does not request favicons for private web fetch targets", () => {
@@ -1207,11 +1197,11 @@ describe("AgentActivityCluster", () => {
     );
 
     expect(screen.queryByTestId("activity-web-favicon-localhost")).not.toBeInTheDocument();
-    expect(screen.getByText("Private address")).toBeInTheDocument();
+    expect(screen.getByText("Reading Private address")).toBeInTheDocument();
     expect(screen.queryByText("http://localhost:3000/dashboard")).not.toBeInTheDocument();
   });
 
-  it("presents generic tool traces as semantic actions with optional technical details", () => {
+  it("presents generic tool traces as one-line semantic actions", () => {
     render(
       <AgentActivityCluster
         messages={[{
@@ -1231,15 +1221,11 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    expect(screen.getByText("Found files")).toBeInTheDocument();
-    expect(screen.getByText("Listed files")).toBeInTheDocument();
-    expect(screen.getByText("Searching files")).toBeInTheDocument();
-
-    const searchDetails = screen.getByLabelText("Technical details for Searching files");
-    expect(searchDetails.closest("details")).not.toHaveAttribute("open");
-    fireEvent.click(searchDetails);
-    expect(searchDetails.closest("details")).toHaveAttribute("open");
-    expect(screen.getByText("dream_cursor")).toBeVisible();
+    expect(screen.getByText("Found files *.tsx")).toBeInTheDocument();
+    expect(screen.getByText("Listed files memory")).toBeInTheDocument();
+    expect(screen.getByText("Searching files “dream_cursor”")).toBeInTheDocument();
+    expect(screen.queryByText("Technical details")).not.toBeInTheDocument();
+    expect(document.querySelector("details")).not.toBeInTheDocument();
   });
 
   it("groups repeated searches over internal tool results without exposing raw paths", () => {
@@ -1274,11 +1260,10 @@ describe("AgentActivityCluster", () => {
     expect(screen.queryByText(firstPath)).not.toBeInTheDocument();
     expect(screen.queryByText(secondPath)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("Technical details for Reviewed sources"));
-    expect(screen.getByText(pattern)).toBeVisible();
-    expect(screen.getByText(secondPattern)).toBeVisible();
-    expect(screen.getByText("call_first-result.txt")).toBeVisible();
-    expect(screen.getByText("call_second-result.txt")).toBeVisible();
+    expect(screen.queryByText(pattern)).not.toBeInTheDocument();
+    expect(screen.queryByText(secondPattern)).not.toBeInTheDocument();
+    expect(screen.queryByText("call_first-result.txt")).not.toBeInTheDocument();
+    expect(screen.queryByText("call_second-result.txt")).not.toBeInTheDocument();
   });
 
   it("surfaces generic tool failures without dumping their arguments", () => {
@@ -1310,13 +1295,16 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    expect(screen.getByText("Could not search files")).toBeInTheDocument();
-    expect(screen.getByText(/Permission denied/)).not.toBeVisible();
-    fireEvent.click(screen.getByLabelText("Technical details for Could not search files"));
-    expect(screen.getByText(/Permission denied/)).toBeVisible();
+    const row = screen.getByText("Could not search files “needle”").closest(
+      '[data-testid="activity-step"]',
+    );
+    expect(row).toBeInTheDocument();
+    expect(row?.getAttribute("title")).toContain("Permission denied");
+    expect(row?.getAttribute("title")).toContain("<redacted>");
+    expect(screen.queryByText(/Permission denied/)).not.toBeInTheDocument();
     expect(screen.queryByText(/super-secret/)).not.toBeInTheDocument();
     expect(screen.queryByText(/sk-live-secret/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Authorization.*<redacted>/)).toBeVisible();
+    expect(screen.queryByText(/Authorization/)).not.toBeInTheDocument();
   });
 
   it("redacts credentials from generic tool URL details", () => {
@@ -1336,14 +1324,9 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    fireEvent.click(screen.getByLabelText("Technical details for Completed Download asset"));
     expect(screen.queryByText(/password|signed-secret/)).not.toBeInTheDocument();
-    const url = screen.getByText(/<redacted>@example\.com\/file\?access_token=<redacted>&format=png/);
-    expect(url).toBeVisible();
-    expect(url).toHaveAttribute(
-      "title",
-      "https://<redacted>@example.com/file?access_token=<redacted>&format=png",
-    );
+    expect(screen.getByText("Completed Download asset")).toBeInTheDocument();
+    expect(screen.queryByText(/example\.com/)).not.toBeInTheDocument();
   });
 
   it("summarizes long shell traces instead of dumping scripts", () => {
@@ -1373,8 +1356,7 @@ describe("AgentActivityCluster", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /1 tool calls/i }));
 
-    expect(screen.getByText("Ran command")).toBeInTheDocument();
-    expect(screen.getByText(/cat << 'EOF' \| bash · script, 6 lines/)).toBeInTheDocument();
+    expect(screen.getByText("Ran command cat << 'EOF' | bash · script, 6 lines")).toBeInTheDocument();
     expect(screen.queryByText(/SECRET_TOKEN/)).not.toBeInTheDocument();
     expect(screen.queryByText(/for id in/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Done$/)).not.toBeInTheDocument();
@@ -1525,7 +1507,10 @@ describe("AgentActivityCluster", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /failed angry-birds\.html/i }));
 
-    expect(screen.getByText("Target text was not found in angry-birds.html.")).toBeInTheDocument();
+    const row = screen.getByText("Could not edit").closest('[data-testid="activity-step"]');
+    expect(row).toBeInTheDocument();
+    expect(row?.getAttribute("title")).toBe("Target text was not found in angry-birds.html.");
+    expect(screen.queryByText("Target text was not found in angry-birds.html.")).not.toBeInTheDocument();
   });
 
   it("keeps permission errors readable for failed file edits", () => {
@@ -1557,7 +1542,10 @@ describe("AgentActivityCluster", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /failed composition\.html/i }));
 
-    expect(screen.getByText("No permission to change this location.")).toBeInTheDocument();
+    const row = screen.getByText("Could not edit").closest('[data-testid="activity-step"]');
+    expect(row).toBeInTheDocument();
+    expect(row?.getAttribute("title")).toBe("No permission to change this location.");
+    expect(screen.queryByText("No permission to change this location.")).not.toBeInTheDocument();
     expect(screen.queryByText(/\[Errno 13\]/)).not.toBeInTheDocument();
   });
 
@@ -1638,7 +1626,12 @@ describe("AgentActivityCluster", () => {
       const fileRefs = screen.getAllByTestId("activity-file-reference");
       expect(fileRefs).toHaveLength(3);
       expect(fileRefs.every((ref) => ref.textContent?.includes("minecraft-fps/index.html"))).toBe(true);
-      expect(screen.getByText("patch failed")).toBeInTheDocument();
+      const failedRow = screen.getByText("Could not edit").closest(
+        '[data-testid="activity-step"]',
+      );
+      expect(failedRow).toBeInTheDocument();
+      expect(failedRow?.getAttribute("title")).toContain("patch failed");
+      expect(screen.queryByText("patch failed")).not.toBeInTheDocument();
       expect(screen.getAllByTestId("file-edit-diff")).toHaveLength(2);
       expect(screen.getByText("<canvas />")).toBeInTheDocument();
       expect(screen.getByText("const fps = 60;")).toBeInTheDocument();
@@ -1679,7 +1672,7 @@ describe("AgentActivityCluster", () => {
     );
 
     expect(screen.queryByText("Web")).not.toBeInTheDocument();
-    expect(screen.getByText("Read")).toBeInTheDocument();
+    expect(screen.getByText("Read example.com")).toBeInTheDocument();
     expect(screen.getByTestId("activity-evidence-preview")).toBeInTheDocument();
     expect(screen.queryByText(/Found image/i)).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Homepage screenshot" })).toHaveAttribute(
@@ -1759,9 +1752,12 @@ describe("AgentActivityCluster", () => {
     );
 
     expect(screen.getByTestId("activity-generic-tool-run")).toHaveTextContent("Could not generate image");
-    expect(screen.getByText("Image provider quota exceeded")).not.toBeVisible();
-    fireEvent.click(screen.getByLabelText("Technical details for Could not generate image"));
-    expect(screen.getByText("Image provider quota exceeded")).toBeVisible();
+    const row = screen.getByText("Could not generate image").closest(
+      '[data-testid="activity-step"]',
+    );
+    expect(row).toBeInTheDocument();
+    expect(row?.getAttribute("title")).toContain("Image provider quota exceeded");
+    expect(screen.queryByText("Image provider quota exceeded")).not.toBeInTheDocument();
   });
 
   it("shows missing evidence as a file-safe placeholder", () => {
@@ -1834,9 +1830,11 @@ describe("AgentActivityCluster", () => {
       expect(step).toHaveClass("grid-cols-[1.125rem_minmax(0,1fr)]");
       const line = step.children[1]?.firstElementChild;
       expect(line).toHaveClass("overflow-hidden");
+      expect(line).toHaveClass("whitespace-nowrap");
       expect(step.querySelector("br")).not.toBeInTheDocument();
       expect(step.querySelector('[data-testid="activity-evidence-preview"]')).not.toBeInTheDocument();
     }
+    expect(document.querySelector("details")).not.toBeInTheDocument();
   });
 
   it("does not expose tool inputs or credentials in the activity surface", () => {

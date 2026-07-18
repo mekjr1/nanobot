@@ -11,7 +11,6 @@ export interface ActivityStepProps {
   icon?: LucideIcon;
   marker?: ReactNode;
   label: ReactNode;
-  detail?: ReactNode;
   aside?: ReactNode;
   children?: ReactNode;
   active?: boolean;
@@ -29,7 +28,6 @@ export function ActivityStep({
   icon: Icon,
   marker,
   label,
-  detail,
   aside,
   children,
   active = false,
@@ -45,7 +43,7 @@ export function ActivityStep({
     <Component
       data-testid="activity-step"
       className={cn(
-        "group/activity-step relative grid min-w-0 grid-cols-[1.125rem_minmax(0,1fr)] gap-2 py-0.5 text-[13px] leading-5",
+        "relative grid min-w-0 grid-cols-[1.125rem_minmax(0,1fr)] gap-2 py-0.5 text-[13px] leading-5",
         className,
       )}
       title={title}
@@ -53,8 +51,7 @@ export function ActivityStep({
     >
       <span
         className={cn(
-          "relative flex h-5 w-[1.125rem] shrink-0 items-start justify-center pt-[3px]",
-          "after:absolute after:left-1/2 after:top-[1.25rem] after:h-[calc(100%+0.375rem)] after:w-px after:-translate-x-1/2 after:bg-muted-foreground/14 group-last/activity-step:after:hidden",
+          "flex h-5 w-[1.125rem] shrink-0 items-start justify-center pt-[3px]",
         )}
         aria-hidden
       >
@@ -74,23 +71,20 @@ export function ActivityStep({
         )}
       </span>
       <div className={cn("min-w-0", contentClassName)}>
-        <div className="flex min-w-0 items-baseline gap-1.5 overflow-hidden">
+        <div
+          data-testid="activity-line"
+          className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap"
+        >
           <StreamingLabelSheen
             active={active}
             className={cn(
-              "min-w-0 font-medium",
-              detail ? "max-w-[42%] shrink-0" : "flex-1",
+              "min-w-0 flex-1 truncate font-medium",
               tone === "error" ? "text-destructive/78" : "text-muted-foreground/85",
               labelClassName,
             )}
           >
             {label}
           </StreamingLabelSheen>
-          {detail ? (
-            <span className="min-w-0 flex-1 truncate text-foreground/82">
-              {detail}
-            </span>
-          ) : null}
           {aside ? <span className="ml-auto shrink-0">{aside}</span> : null}
         </div>
         {children ? <div className="mt-1 min-w-0">{children}</div> : null}
