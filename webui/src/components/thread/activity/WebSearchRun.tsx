@@ -28,43 +28,50 @@ export function WebSearchRun({ run, turnActive }: { run: WebSearchRunModel; turn
           <span className="text-[11px] text-muted-foreground/58">
             {run.sources.length} {run.sources.length === 1 ? "source" : "sources"}
           </span>
+        ) : status === "error" ? (
+          <span className="text-[11px] text-destructive/68">Needs attention</span>
         ) : null}
-      >
-        {run.sources.length ? <WebSearchSources sources={run.sources} /> : null}
-        {status === "error" && run.error ? (
-          <p className="mt-1 break-words text-[11px] leading-4 text-destructive/72">{run.error}</p>
-        ) : null}
-      </ActivityStep>
+        title={status === "error" && run.error ? run.error : `${label} ${run.query}`}
+      />
+      {run.sources.map((source) => (
+        <WebSearchSourceRow key={source.href} source={source} />
+      ))}
     </ul>
   );
 }
 
-function WebSearchSources({ sources }: { sources: WebSearchSource[] }) {
+function WebSearchSourceRow({ source }: { source: WebSearchSource }) {
   return (
-    <ul className="space-y-0.5 pr-1" data-testid="activity-web-search-results">
-      {sources.map((source) => (
-        <li key={source.href} className="min-w-0">
-          <a
-            href={source.href}
-            target="_blank"
-            rel="noreferrer"
-            className="group/source flex min-w-0 items-center gap-2 rounded-[6px] px-1.5 py-1 transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
-            title={`${source.title} — ${source.href}`}
-          >
-            <SourceFavicon source={source} />
-            <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-foreground/82">
-              {source.title}
-            </span>
-            <span
-              className="max-w-[46%] shrink-0 truncate rounded-full bg-muted/65 px-2 py-0.5 font-mono text-[10px] leading-4 text-muted-foreground/72 transition-colors group-hover/source:bg-muted/85"
-              data-testid="activity-web-search-url"
-            >
-              {source.displayUrl}
-            </span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    <ActivityStep
+      as="li"
+      marker={<SourceFavicon source={source} />}
+      label={(
+        <a
+          href={source.href}
+          target="_blank"
+          rel="noreferrer"
+          className="block min-w-0 truncate text-[12.5px] font-medium text-foreground/82 hover:text-foreground"
+          title={`${source.title} — ${source.href}`}
+        >
+          {source.title}
+        </a>
+      )}
+      aside={(
+        <a
+          href={source.href}
+          target="_blank"
+          rel="noreferrer"
+          className="block max-w-[9rem] truncate rounded-full bg-muted/65 px-2 py-0.5 font-mono text-[10px] leading-4 text-muted-foreground/72 transition-colors hover:bg-muted/85 sm:max-w-[18rem]"
+          title={source.href}
+          data-testid="activity-web-search-url"
+        >
+          {source.displayUrl}
+        </a>
+      )}
+      className="rounded-[5px] transition-colors hover:bg-muted/26"
+      contentClassName="overflow-hidden"
+      title={`${source.title} — ${source.href}`}
+    />
   );
 }
 

@@ -71,18 +71,19 @@ export function ActivityStep({
         )}
       </span>
       <div className={cn("min-w-0", contentClassName)}>
-        <div className="flex min-w-0 items-baseline gap-1.5">
+        <div className="flex min-w-0 items-baseline gap-1.5 overflow-hidden">
           <StreamingLabelSheen
             active={active}
             className={cn(
-              "min-w-0 shrink-0 font-medium",
+              "min-w-0 font-medium",
+              detail ? "shrink-0" : "flex-1",
               tone === "error" ? "text-destructive/78" : "text-muted-foreground/85",
             )}
           >
             {label}
           </StreamingLabelSheen>
           {detail ? (
-            <span className="min-w-0 break-words text-foreground/82">
+            <span className="min-w-0 flex-1 truncate text-foreground/82">
               {detail}
             </span>
           ) : null}

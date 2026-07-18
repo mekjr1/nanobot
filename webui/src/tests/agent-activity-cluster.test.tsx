@@ -883,6 +883,9 @@ describe("AgentActivityCluster", () => {
     expect(cliRuns).toHaveTextContent("Using");
     expect(cliRuns).toHaveTextContent("@blender");
     expect(cliRuns).toHaveTextContent("--json --background scene.blend");
+    expect(screen.getByText("@blender").closest("li")).toContainElement(
+      screen.getByText("--json --background scene.blend"),
+    );
     expect(screen.getByTestId("activity-cli-logo-blender")).toBeInTheDocument();
     expect(screen.queryByText(/run_cli_app/)).not.toBeInTheDocument();
   });
@@ -996,7 +999,34 @@ describe("AgentActivityCluster", () => {
     expect(screen.getByTestId("activity-web-search-favicon-anthropic.com")).toBeInTheDocument();
     expect(screen.queryByText("Internal dashboard")).not.toBeInTheDocument();
     expect(screen.queryByText("Build and deploy agentic applications.")).not.toBeInTheDocument();
-    expect(screen.getByTestId("activity-web-search-results")).not.toHaveClass("border");
+    expect(openAiLink!.closest("li")).toContainElement(
+      screen.getByText("openai.com/index/new-tools-for-building-agents"),
+    );
+    expect(anthropicLink!.closest("li")).toContainElement(
+      screen.getByText("anthropic.com/engineering/building-effective-agents"),
+    );
+  });
+
+  it("renders reasoning as a single flat activity row", () => {
+    render(
+      <AgentActivityCluster
+        messages={[{
+          id: "r-flat",
+          role: "assistant",
+          content: "",
+          reasoning: "**Planning** a focused search\nfor official sources",
+          reasoningStreaming: true,
+          isStreaming: true,
+          createdAt: 1,
+        }]}
+        isTurnStreaming
+        hasBodyBelow={false}
+      />,
+    );
+
+    expect(screen.getByText("Planning a focused search for official sources")).toBeInTheDocument();
+    expect(screen.queryByText("Thinking…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Thinking")).not.toBeInTheDocument();
   });
 
   it("labels rejected CLI app calls as failed instead of ran", () => {
@@ -1062,6 +1092,9 @@ describe("AgentActivityCluster", () => {
     expect(mcpRuns).toHaveTextContent("Browserbase");
     expect(mcpRuns).toHaveTextContent("browser_navigate");
     expect(mcpRuns).toHaveTextContent("url: https://example.com");
+    expect(screen.getByText("Browserbase").closest("li")).toContainElement(
+      screen.getByText("browser_navigate · url: https://example.com"),
+    );
     expect(screen.getByTestId("activity-mcp-logo-browserbase")).toBeInTheDocument();
     expect(screen.queryByText(/mcp_browserbase_browser_navigate/)).not.toBeInTheDocument();
   });

@@ -506,7 +506,6 @@ export function AgentActivityCluster({
           active={isTurnStreaming}
           cliAppsByName={cliAppsByName}
           mcpPresetsByName={mcpPresetsByName}
-          onOpenFilePreview={onOpenFilePreview}
         />
         {fileEdits.length ? (
           <FileEditGroup
@@ -660,13 +659,11 @@ function ActivityMessageTimeline({
   active,
   cliAppsByName,
   mcpPresetsByName,
-  onOpenFilePreview,
 }: {
   messages: UIMessage[];
   active: boolean;
   cliAppsByName: Map<string, CliAppInfo>;
   mcpPresetsByName: Map<string, McpPresetInfo>;
-  onOpenFilePreview?: (path: string) => void;
 }) {
   const items: ReactNode[] = [];
 
@@ -677,7 +674,6 @@ function ActivityMessageTimeline({
           key={message.id}
           text={message.reasoning ?? ""}
           streaming={active && !!message.reasoningStreaming}
-          onOpenFilePreview={onOpenFilePreview}
         />,
       );
       return;
@@ -1750,6 +1746,27 @@ function CliRunRow({ run, active, app }: { run: CliRunSummary; active: boolean; 
       tone={failed ? "error" : rowActive ? "active" : run.status === "done" ? "success" : "neutral"}
       title={`${label} @${run.name}${args ? ` ${args}` : ""}${run.error ? ` ${run.error}` : ""}`}
       label={label}
+      detail={(
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="max-w-[11rem] shrink-0 truncate font-mono text-[12.5px] font-semibold text-foreground/90">
+            @{run.name}
+          </span>
+          {run.error ? (
+            <span className="min-w-0 truncate text-[12px] text-destructive/72">
+              {run.error}
+            </span>
+          ) : args ? (
+            <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground/72">
+              {args}
+            </span>
+          ) : run.workingDir ? (
+            <span className="min-w-0 truncate text-[12px] text-muted-foreground/55">
+              {run.workingDir}
+            </span>
+          ) : null}
+        </span>
+      )}
+      aside={failed ? <AlertCircle className="h-3 w-3 text-destructive/75" aria-hidden /> : null}
       marker={(
         <span
           data-testid={`activity-cli-logo-${run.name.toLowerCase()}`}
@@ -1781,40 +1798,7 @@ function CliRunRow({ run, active, app }: { run: CliRunSummary; active: boolean; 
           )}
         </span>
       )}
-    >
-      <div className="-mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-        <span className="max-w-[11rem] shrink-0 truncate font-mono text-[12.5px] font-semibold text-foreground/90">
-          @{run.name}
-        </span>
-        {failed ? (
-          <AlertCircle className="h-3 w-3 shrink-0 translate-y-[0.16em] text-destructive/75" aria-hidden />
-        ) : null}
-        {args ? (
-          <>
-            <span className="shrink-0 text-muted-foreground/36">·</span>
-            <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground/72">
-              {args}
-            </span>
-          </>
-        ) : null}
-        {run.error ? (
-          <>
-            <span className="shrink-0 text-muted-foreground/30">·</span>
-            <span className="min-w-0 truncate text-[12px] text-destructive/72">
-              {run.error}
-            </span>
-          </>
-        ) : null}
-        {run.workingDir && !run.error ? (
-          <>
-            <span className="shrink-0 text-muted-foreground/30">·</span>
-            <span className="min-w-0 truncate text-[12px] text-muted-foreground/55">
-              {run.workingDir}
-            </span>
-          </>
-        ) : null}
-      </div>
-    </ActivityStep>
+    />
   );
 }
 
@@ -1861,6 +1845,23 @@ function McpRunRow({ run, active, preset }: { run: McpRunSummary; active: boolea
       tone={failed ? "error" : rowActive ? "active" : run.status === "done" ? "success" : "neutral"}
       title={`${label} ${displayName} ${run.toolName}${run.argsPreview ? ` ${run.argsPreview}` : ""}${run.error ? ` ${run.error}` : ""}`}
       label={label}
+      detail={(
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="max-w-[12rem] shrink-0 truncate text-[12.5px] font-semibold text-foreground/90">
+            {displayName}
+          </span>
+          <span
+            className={cn(
+              "min-w-0 truncate text-[12px]",
+              run.error ? "text-destructive/72" : "font-mono text-muted-foreground/72",
+            )}
+          >
+            {run.toolName}
+            {run.error ? ` · ${run.error}` : run.argsPreview ? ` · ${run.argsPreview}` : ""}
+          </span>
+        </span>
+      )}
+      aside={failed ? <AlertCircle className="h-3 w-3 text-destructive/75" aria-hidden /> : null}
       marker={(
         <span
           data-testid={`activity-mcp-logo-${run.presetName.toLowerCase()}`}
@@ -1892,29 +1893,7 @@ function McpRunRow({ run, active, preset }: { run: McpRunSummary; active: boolea
           )}
         </span>
       )}
-    >
-      <div className="-mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-        <span className="max-w-[12rem] shrink-0 truncate text-[12.5px] font-semibold text-foreground/90">
-          {displayName}
-        </span>
-        {failed ? (
-          <AlertCircle className="h-3 w-3 shrink-0 translate-y-[0.16em] text-destructive/75" aria-hidden />
-        ) : null}
-        <span className="shrink-0 text-muted-foreground/36">·</span>
-        <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground/72">
-          {run.toolName}
-          {run.argsPreview ? ` · ${run.argsPreview}` : ""}
-        </span>
-        {run.error ? (
-          <>
-            <span className="shrink-0 text-muted-foreground/30">·</span>
-            <span className="min-w-0 truncate text-[12px] text-destructive/72">
-              {run.error}
-            </span>
-          </>
-        ) : null}
-      </div>
-    </ActivityStep>
+    />
   );
 }
 
