@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import {
   AlertCircle,
   CheckCircle2,
+  Clock3,
   FileImage,
   Layers,
   Search,
@@ -16,7 +17,6 @@ import { cliAppInitials, mcpPresetInitials } from "@/components/CliAppMentionTex
 import { FileReferenceChip } from "@/components/FileReferenceChip";
 import { StreamingLabelSheen } from "@/components/MessageBubble";
 import { ActivityEvidencePreview } from "@/components/thread/activity/ActivityEvidencePreview";
-import { ActivityGroup } from "@/components/thread/activity/ActivityGroup";
 import { ActivityStep } from "@/components/thread/activity/ActivityStep";
 import { DiffPair } from "@/components/thread/activity/DiffPair";
 import { FileEditGroup, hasVisibleDiffStats, type FileEditSummary } from "@/components/thread/activity/FileEditRow";
@@ -923,23 +923,22 @@ function ActivityTraceTimeline({
   }
 
   if (!items.length) return null;
-  const group = describeActivityGroup(message, evidenceByLine, trailingEvidence);
   return (
-    <ActivityGroup title={group.title} icon={group.icon}>
+    <section className="min-w-0 py-0.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200">
       {items}
-    </ActivityGroup>
+    </section>
   );
 }
 
 function ActivityTraceRow({ line, active, evidence = [] }: { line: string; active: boolean; evidence?: ActivityEvidence[] }) {
   const trace = describeTraceLine(line);
-  const Icon = trace.kind === "search"
+  const Icon = trace.icon ?? (trace.kind === "search"
     ? Search
     : trace.kind === "done"
       ? CheckCircle2
       : trace.kind === "tool"
         ? Wrench
-        : Layers;
+        : Layers);
   return (
     <ActivityStep
       as="li"
@@ -1028,45 +1027,11 @@ function toolProgressError(error: unknown): string | undefined {
   return undefined;
 }
 
-function allToolEvidence(evidenceByLine: Map<string, ActivityEvidence[]>): ActivityEvidence[] {
-  return [...evidenceByLine.values()].flat();
-}
-
-function describeActivityGroup(
-  message: UIMessage,
-  evidenceByLine: Map<string, ActivityEvidence[]>,
-  mediaEvidence: ActivityEvidence[],
-): { title: string; icon: LucideIcon } {
-  const names = [
-    ...traceLines(message).map((line) => /^([a-zA-Z0-9_.-]+)\(/.exec(line.trim())?.[1] ?? line),
-    ...(message.toolEvents ?? []).map(toolEventDisplayName),
-  ].map((name) => name.toLowerCase());
-  const evidence = [...allToolEvidence(evidenceByLine), ...mediaEvidence];
-  const hasVisualEvidence = evidence.some((item) => item.attachment.kind === "image" || item.attachment.kind === "video");
-  if (hasVisualEvidence && names.some((name) => /browser|screenshot|vision|image|video/.test(name))) {
-    return { title: "Vision", icon: FileImage };
-  }
-  if (names.some((name) => /browser|screenshot/.test(name))) return { title: "Browser", icon: FileImage };
-  if (names.some((name) => /web|search|fetch|read|open/.test(name))) return { title: "Web", icon: Search };
-  if (names.some((name) => /exec|shell|terminal|bash|run_cli_app|cli_anything/.test(name))) return { title: "Shell", icon: Terminal };
-  if (names.some((name) => /^mcp_|mcp/.test(name))) return { title: "MCP", icon: Server };
-  if (message.fileEdits?.length) return { title: "Files", icon: Layers };
-  if (evidence.length) return { title: "Media", icon: FileImage };
-  return { title: "Working", icon: Layers };
-}
-
-function toolEventDisplayName(event: ToolProgressEvent): string {
-  return typeof (event as { function?: { name?: unknown } }).function?.name === "string"
-    ? String((event as { function?: { name?: unknown } }).function?.name)
-    : typeof event.name === "string"
-      ? event.name
-      : "";
-}
-
 interface TraceDescription {
   kind: "search" | "tool" | "done" | "trace";
   label: string;
   detail: string;
+  icon?: LucideIcon;
   url?: string;
   host?: string;
 }
@@ -1147,11 +1112,7 @@ function describeTraceLine(line: string): TraceDescription {
     };
   }
   if (isShellTraceName(name)) {
-    return {
-      kind: "tool",
-      label: "Command",
-      detail: previewShellTraceDetail(args, trimmed),
-    };
+    return describeShellTrace(args, trimmed);
   }
   if (name) {
     return { kind: "tool", label: "Using", detail: genericToolTraceDetail(name, args) };
@@ -1177,9 +1138,21 @@ function isShellTraceName(name: string): boolean {
   ]).has(compact);
 }
 
-function previewShellTraceDetail(args: string, fallback: string): string {
+function describeShellTrace(args: string, fallback: string): TraceDescription {
   const command = shellCommandFromArgs(args) || fallback;
-  return summarizeShellCommand(command);
+  if (/^(?:\/(?:usr\/)?bin\/)?date(?:\s|$)/i.test(command.trim())) {
+    return {
+      kind: "tool",
+      label: "Checking current time",
+      detail: "",
+      icon: Clock3,
+    };
+  }
+  return {
+    kind: "tool",
+    label: "Command",
+    detail: summarizeShellCommand(command),
+  };
 }
 
 function shellCommandFromArgs(args: string): string {

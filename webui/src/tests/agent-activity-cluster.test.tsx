@@ -1187,12 +1187,12 @@ describe("AgentActivityCluster", () => {
 
     const runs = screen.getAllByTestId("activity-generic-tool-run");
     expect(runs).toHaveLength(1);
-    expect(runs[0]).toHaveTextContent("Searched collected sources");
+    expect(runs[0]).toHaveTextContent("Reviewed sources");
     expect(runs[0]).toHaveTextContent("2 files");
     expect(screen.queryByText(firstPath)).not.toBeInTheDocument();
     expect(screen.queryByText(secondPath)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("Technical details for Searched collected sources"));
+    fireEvent.click(screen.getByLabelText("Technical details for Reviewed sources"));
     expect(screen.getByText(pattern)).toBeVisible();
     expect(screen.getByText(secondPattern)).toBeVisible();
     expect(screen.getByText("call_first-result.txt")).toBeVisible();
@@ -1296,6 +1296,28 @@ describe("AgentActivityCluster", () => {
     expect(screen.queryByText(/SECRET_TOKEN/)).not.toBeInTheDocument();
     expect(screen.queryByText(/for id in/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Done$/)).not.toBeInTheDocument();
+  });
+
+  it("presents time checks as an intent instead of a raw command", () => {
+    const line = `exec(${JSON.stringify({ command: "date '+%Y-%m-%d %H:%M:%S %Z'" })})`;
+    render(
+      <AgentActivityCluster
+        messages={[{
+          id: "t-date",
+          role: "tool",
+          kind: "trace",
+          content: line,
+          traces: [line],
+          createdAt: 1,
+        }]}
+        isTurnStreaming
+        hasBodyBelow={false}
+      />,
+    );
+
+    expect(screen.getByText("Checking current time")).toBeInTheDocument();
+    expect(screen.queryByText(/%Y-%m-%d/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Web")).not.toBeInTheDocument();
   });
 
   it("does not render zero diff counters for completed edits", () => {
@@ -1574,7 +1596,8 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    expect(screen.getByText("Web")).toBeInTheDocument();
+    expect(screen.queryByText("Web")).not.toBeInTheDocument();
+    expect(screen.getByText("Reading")).toBeInTheDocument();
     expect(screen.getByTestId("activity-evidence-preview")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Homepage screenshot" })).toHaveAttribute(
       "src",
@@ -1681,7 +1704,8 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    expect(screen.getByText("Vision")).toBeInTheDocument();
+    expect(screen.queryByText("Vision")).not.toBeInTheDocument();
+    expect(screen.getByTestId("activity-generic-tool-run")).toHaveTextContent("Ran Screenshot");
     const evidence = screen.getByTestId("activity-evidence-preview");
     expect(evidence).toBeInTheDocument();
     expect(within(evidence).getByText("missing.png")).toBeInTheDocument();

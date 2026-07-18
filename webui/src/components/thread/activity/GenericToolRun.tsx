@@ -92,7 +92,6 @@ export function GenericToolRun({ items }: { items: GenericToolRunItem[] }) {
                 />
               </span>
             )}
-            className="px-1"
           />
         </summary>
 
@@ -179,8 +178,8 @@ function activityLabel(
   const failed = status === "error";
   const running = status === "running";
   if (family === "content-search") {
-    if (failed) return collected ? "Could not search collected sources" : "Could not search files";
-    if (collected) return running ? "Searching collected sources" : "Searched collected sources";
+    if (failed) return collected ? "Could not review sources" : "Could not search files";
+    if (collected) return running ? "Reviewing sources" : "Reviewed sources";
     return running ? "Searching files" : "Searched files";
   }
   if (family === "file-search") {
@@ -192,8 +191,8 @@ function activityLabel(
     return running ? "Listing files" : "Listed files";
   }
   if (family === "read") {
-    if (failed) return collected ? "Could not read collected source" : "Could not read file";
-    if (collected) return running ? "Reading collected source" : "Read collected source";
+    if (failed) return collected ? "Could not read source" : "Could not read file";
+    if (collected) return running ? "Reading source" : "Read source";
     return running ? "Reading file" : "Read file";
   }
   if (family === "memory") {
