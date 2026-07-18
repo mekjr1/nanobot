@@ -1,6 +1,7 @@
 import { formatToolCallTrace } from "@/lib/tool-traces";
 import type { ToolProgressEvent } from "@/lib/types";
 
+import { safeActivityDetail } from "./activity-text";
 import { displayWebHost, formatCompactWebUrl, parsePublicHttpUrl } from "./web-url";
 
 export type WebSearchStatus = "running" | "done" | "error";
@@ -205,11 +206,15 @@ function stringField(value: unknown, keys: string[]): string {
 }
 
 function readableError(error: unknown): string | undefined {
-  if (typeof error === "string" && error.trim()) return error.trim();
+  if (typeof error === "string" && error.trim()) return safeErrorText(error);
   if (!error) return undefined;
   try {
-    return JSON.stringify(error);
+    return safeErrorText(JSON.stringify(error));
   } catch {
     return "Web search failed";
   }
+}
+
+function safeErrorText(value: string): string {
+  return safeActivityDetail(value, 240);
 }

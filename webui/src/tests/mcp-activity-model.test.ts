@@ -21,6 +21,14 @@ describe("describeMcpActivity", () => {
     )).toEqual({ action: "Entered text", target: "in Password" });
   });
 
+  it("drops URL credentials and query parameters from browser activity", () => {
+    expect(describeMcpActivity(
+      "browser_navigate",
+      { url: "https://user:password@example.com/docs?token=private#section" },
+      "done",
+    )).toEqual({ action: "Opened", target: "example.com/docs" });
+  });
+
   it("humanizes unknown tool names instead of exposing function syntax", () => {
     expect(describeMcpActivity("browser_export_report", {}, "done")).toEqual({
       action: "Export report completed",

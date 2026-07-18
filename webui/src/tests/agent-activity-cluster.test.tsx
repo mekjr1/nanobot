@@ -880,10 +880,10 @@ describe("AgentActivityCluster", () => {
     );
 
     const cliRuns = screen.getByTestId("activity-cli-runs");
-    expect(cliRuns).toHaveTextContent("Using");
-    expect(cliRuns).toHaveTextContent("@blender");
+    expect(cliRuns).toHaveTextContent("Blender");
+    expect(cliRuns).toHaveTextContent("Running");
     expect(cliRuns).toHaveTextContent("--json --background scene.blend");
-    expect(screen.getByText("@blender").closest("li")).toContainElement(
+    expect(screen.getByText("Blender").closest("li")).toContainElement(
       screen.getByText("--json --background scene.blend"),
     );
     expect(screen.getByTestId("activity-cli-logo-blender")).toBeInTheDocument();
@@ -933,8 +933,8 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    const searchRow = screen.getByText("Searching").closest("li");
-    const cliRow = screen.getByText("@blender").closest("li");
+    const searchRow = screen.getByText("Searched").closest("li");
+    const cliRow = screen.getByText("Blender").closest("li");
     const fetchRow = screen.getByText("Reading").closest("li");
 
     expect(searchRow).not.toBeNull();
@@ -989,6 +989,11 @@ describe("AgentActivityCluster", () => {
       "href",
       "https://openai.com/index/new-tools-for-building-agents/?utm_source=test",
     );
+    expect(openAiLink).toHaveAttribute(
+      "title",
+      "OpenAI Agents SDK — openai.com/index/new-tools-for-building-agents",
+    );
+    expect(openAiLink?.getAttribute("title")).not.toContain("utm_source");
     expect(anthropicLink).toHaveAttribute(
       "href",
       "https://www.anthropic.com/engineering/building-effective-agents",
@@ -1054,10 +1059,10 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /failed @github/i }));
+    fireEvent.click(screen.getByRole("button", { name: /github failed/i }));
 
     expect(screen.getByTestId("activity-cli-runs")).toHaveTextContent("Failed");
-    expect(screen.getByTestId("activity-cli-runs")).toHaveTextContent("@github");
+    expect(screen.getByTestId("activity-cli-runs")).toHaveTextContent("GitHub");
     expect(screen.getByTestId("activity-cli-runs")).toHaveTextContent("Error: CLI app 'github' not found");
     expect(screen.queryByText("Ran CLI")).not.toBeInTheDocument();
   });
@@ -1159,7 +1164,8 @@ describe("AgentActivityCluster", () => {
     );
 
     expect(screen.queryByTestId("activity-web-favicon-localhost")).not.toBeInTheDocument();
-    expect(screen.getByText("url: http://localhost:3000/dashboard")).toBeInTheDocument();
+    expect(screen.getByText("Private address")).toBeInTheDocument();
+    expect(screen.queryByText("http://localhost:3000/dashboard")).not.toBeInTheDocument();
   });
 
   it("presents generic tool traces as semantic actions with optional technical details", () => {
@@ -1287,7 +1293,7 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    fireEvent.click(screen.getByLabelText("Technical details for Ran Download Asset"));
+    fireEvent.click(screen.getByLabelText("Technical details for Completed Download asset"));
     expect(screen.queryByText(/password|signed-secret/)).not.toBeInTheDocument();
     const url = screen.getByText(/<redacted>@example\.com\/file\?access_token=<redacted>&format=png/);
     expect(url).toBeVisible();
@@ -1324,7 +1330,7 @@ describe("AgentActivityCluster", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /1 tool calls/i }));
 
-    expect(screen.getByText("Command")).toBeInTheDocument();
+    expect(screen.getByText("Ran command")).toBeInTheDocument();
     expect(screen.getByText(/cat << 'EOF' \| bash · script, 6 lines/)).toBeInTheDocument();
     expect(screen.queryByText(/SECRET_TOKEN/)).not.toBeInTheDocument();
     expect(screen.queryByText(/for id in/)).not.toBeInTheDocument();
@@ -1630,8 +1636,9 @@ describe("AgentActivityCluster", () => {
     );
 
     expect(screen.queryByText("Web")).not.toBeInTheDocument();
-    expect(screen.getByText("Reading")).toBeInTheDocument();
+    expect(screen.getByText("Read")).toBeInTheDocument();
     expect(screen.getByTestId("activity-evidence-preview")).toBeInTheDocument();
+    expect(screen.queryByText(/Found image/i)).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Homepage screenshot" })).toHaveAttribute(
       "src",
       "/api/media/signed/screenshot.png",
@@ -1657,7 +1664,7 @@ describe("AgentActivityCluster", () => {
       <AgentActivityCluster messages={[message]} isTurnStreaming hasBodyBelow={false} />,
     );
 
-    expect(screen.getByTestId("activity-generic-tool-run")).toHaveTextContent("Running Generate Image");
+    expect(screen.getByTestId("activity-generic-tool-run")).toHaveTextContent("Generating image");
 
     rerender(
       <AgentActivityCluster
@@ -1678,7 +1685,7 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    expect(screen.getByTestId("activity-generic-tool-run")).toHaveTextContent("Ran Generate Image");
+    expect(screen.getByTestId("activity-generic-tool-run")).toHaveTextContent("Generated image");
     expect(screen.getByRole("img", { name: "generated.png" })).toHaveAttribute(
       "src",
       "/api/media/signed/generated.png",
@@ -1708,9 +1715,9 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    expect(screen.getByTestId("activity-generic-tool-run")).toHaveTextContent("Generate Image failed");
+    expect(screen.getByTestId("activity-generic-tool-run")).toHaveTextContent("Could not generate image");
     expect(screen.getByText("Image provider quota exceeded")).not.toBeVisible();
-    fireEvent.click(screen.getByLabelText("Technical details for Generate Image failed"));
+    fireEvent.click(screen.getByLabelText("Technical details for Could not generate image"));
     expect(screen.getByText("Image provider quota exceeded")).toBeVisible();
   });
 
@@ -1738,9 +1745,101 @@ describe("AgentActivityCluster", () => {
     );
 
     expect(screen.queryByText("Vision")).not.toBeInTheDocument();
-    expect(screen.getByTestId("activity-generic-tool-run")).toHaveTextContent("Ran Screenshot");
+    expect(screen.getByTestId("activity-generic-tool-run")).toHaveTextContent("Captured screenshot");
     const evidence = screen.getByTestId("activity-evidence-preview");
     expect(evidence).toBeInTheDocument();
     expect(within(evidence).getByText("missing.png")).toBeInTheDocument();
+  });
+
+  it("keeps every default activity action on one structural line", () => {
+    render(
+      <AgentActivityCluster
+        messages={[
+          {
+            id: "reasoning-line",
+            role: "assistant",
+            content: "",
+            reasoning: "**Planning** the next step\nwithout a nested title",
+            reasoningStreaming: false,
+            createdAt: 1,
+          },
+          {
+            id: "tool-line",
+            role: "tool",
+            kind: "trace",
+            content: 'grep({"pattern":"needle","path":"workspace/file.txt"})',
+            traces: ['grep({"pattern":"needle","path":"workspace/file.txt"})'],
+            createdAt: 2,
+          },
+          {
+            id: "fetch-line",
+            role: "tool",
+            kind: "trace",
+            content: 'web_fetch({"url":"https://example.com/docs"})',
+            traces: ['web_fetch({"url":"https://example.com/docs"})'],
+            createdAt: 3,
+          },
+        ]}
+        isTurnStreaming={false}
+        hasBodyBelow={false}
+      />,
+    );
+
+    const steps = screen.getAllByTestId("activity-step");
+    expect(steps.length).toBeGreaterThanOrEqual(3);
+    for (const step of steps) {
+      expect(step).toHaveClass("grid-cols-[1.125rem_minmax(0,1fr)]");
+      const line = step.children[1]?.firstElementChild;
+      expect(line).toHaveClass("overflow-hidden");
+      expect(step.querySelector("br")).not.toBeInTheDocument();
+      expect(step.querySelector('[data-testid="activity-evidence-preview"]')).not.toBeInTheDocument();
+    }
+  });
+
+  it("does not expose tool inputs or credentials in the activity surface", () => {
+    const cliLine = 'run_cli_app({"name":"blender","args":["--token","xoxb-1234567890-secret","render"],"json":true})';
+    const mcpLine = 'mcp_browserbase_browser_fill({"element":"Password","text":"mcp-private-value"})';
+    const genericLine = 'third_party_sync({"token":"sk-proj-1234567890-secret","payload":"private-payload"})';
+    const { container } = render(
+      <AgentActivityCluster
+        messages={[
+          {
+            id: "private-cli",
+            role: "tool",
+            kind: "trace",
+            content: cliLine,
+            traces: [cliLine],
+            createdAt: 1,
+          },
+          {
+            id: "private-mcp",
+            role: "tool",
+            kind: "trace",
+            content: mcpLine,
+            traces: [mcpLine],
+            createdAt: 2,
+          },
+          {
+            id: "private-generic",
+            role: "tool",
+            kind: "trace",
+            content: genericLine,
+            traces: [genericLine],
+            createdAt: 3,
+          },
+        ]}
+        isTurnStreaming
+        hasBodyBelow={false}
+        cliApps={[BLENDER_CLI_APP]}
+        mcpPresets={[BROWSERBASE_MCP]}
+      />,
+    );
+
+    expect(container.innerHTML).not.toContain("xoxb-1234567890-secret");
+    expect(container.innerHTML).not.toContain("mcp-private-value");
+    expect(container.innerHTML).not.toContain("sk-proj-1234567890-secret");
+    expect(container.innerHTML).not.toContain("private-payload");
+    expect(container.textContent).not.toMatch(/run_cli_app\(|browser_fill\(|third_party_sync\(/);
+    expect(container.textContent).toMatch(/<redacted>|••••/);
   });
 });

@@ -51,7 +51,7 @@ function WebSearchSourceRow({ source }: { source: WebSearchSource }) {
           target="_blank"
           rel="noreferrer"
           className="block min-w-0 truncate text-[12.5px] font-medium text-foreground/82 hover:text-foreground"
-          title={`${source.title} — ${source.href}`}
+          title={`${source.title} — ${source.displayUrl}`}
         >
           {source.title}
         </a>
@@ -62,7 +62,7 @@ function WebSearchSourceRow({ source }: { source: WebSearchSource }) {
           target="_blank"
           rel="noreferrer"
           className="block max-w-[9rem] truncate rounded-full bg-muted/65 px-2 py-0.5 font-mono text-[10px] leading-4 text-muted-foreground/72 transition-colors hover:bg-muted/85 sm:max-w-[18rem]"
-          title={source.href}
+          title={source.displayUrl}
           data-testid="activity-web-search-url"
         >
           {source.displayUrl}
@@ -70,7 +70,7 @@ function WebSearchSourceRow({ source }: { source: WebSearchSource }) {
       )}
       className="rounded-[5px] transition-colors hover:bg-muted/26"
       contentClassName="overflow-hidden"
-      title={`${source.title} — ${source.href}`}
+      title={`${source.title} — ${source.displayUrl}`}
     />
   );
 }

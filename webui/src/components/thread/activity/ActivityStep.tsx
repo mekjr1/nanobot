@@ -19,6 +19,7 @@ export interface ActivityStepProps {
   title?: string;
   className?: string;
   contentClassName?: string;
+  labelClassName?: string;
   markerClassName?: string;
   style?: CSSProperties;
 }
@@ -36,11 +37,13 @@ export function ActivityStep({
   title,
   className,
   contentClassName,
+  labelClassName,
   markerClassName,
   style,
 }: ActivityStepProps) {
   return (
     <Component
+      data-testid="activity-step"
       className={cn(
         "group/activity-step relative grid min-w-0 grid-cols-[1.125rem_minmax(0,1fr)] gap-2 py-0.5 text-[13px] leading-5",
         className,
@@ -76,8 +79,9 @@ export function ActivityStep({
             active={active}
             className={cn(
               "min-w-0 font-medium",
-              detail ? "shrink-0" : "flex-1",
+              detail ? "max-w-[42%] shrink-0" : "flex-1",
               tone === "error" ? "text-destructive/78" : "text-muted-foreground/85",
+              labelClassName,
             )}
           >
             {label}

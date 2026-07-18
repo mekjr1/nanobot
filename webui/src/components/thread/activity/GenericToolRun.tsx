@@ -14,8 +14,10 @@ import { useMemo } from "react";
 
 import { ActivityEvidencePreview } from "@/components/thread/activity/ActivityEvidencePreview";
 import { ActivityStep } from "@/components/thread/activity/ActivityStep";
+import { redactActivityText } from "@/components/thread/activity/activity-text";
 import {
   compactGenericToolPath,
+  describeGenericToolRun,
   type GenericToolRunItem,
   type GenericToolStatus,
   type ToolFamily,
@@ -27,6 +29,7 @@ import { cn } from "@/lib/utils";
 interface GenericToolRunModel {
   status: GenericToolStatus;
   label: string;
+  detail: string;
   aside: string;
   icon: LucideIcon;
 }
@@ -83,6 +86,7 @@ export function GenericToolRun({ items }: { items: GenericToolRunItem[] }) {
             active={model.status === "running"}
             tone={model.status === "error" ? "error" : model.status === "done" ? "success" : "active"}
             label={model.label}
+            detail={model.detail}
             aside={(
               <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/62">
                 {model.aside ? <span>{model.aside}</span> : null}
@@ -123,7 +127,7 @@ export function GenericToolRun({ items }: { items: GenericToolRunItem[] }) {
 
 function ToolDetailField({ field }: { field: { label: string; values: string[]; paths: boolean } }) {
   const displayValue = (value: string) => {
-    const redacted = redactSensitiveText(value);
+    const redacted = redactActivityText(value);
     return field.paths ? compactGenericToolPath(redacted) : redacted;
   };
 
@@ -153,67 +157,11 @@ function ToolDetailField({ field }: { field: { label: string; values: string[]; 
 
 function buildModel(items: GenericToolRunItem[]): GenericToolRunModel {
   const family = items[0]?.trace.family ?? "generic";
-  const status = aggregateStatus(items);
-  const collected = items.every((item) => item.trace.collectedSource);
+  const presentation = describeGenericToolRun(items);
   return {
-    status,
-    label: activityLabel(family, status, collected, items[0]?.trace.name ?? "tool"),
-    aside: activityAside(items, family),
+    ...presentation,
     icon: activityIcon(family),
   };
-}
-
-function aggregateStatus(items: GenericToolRunItem[]): GenericToolStatus {
-  if (items.some((item) => item.status === "error")) return "error";
-  if (items.some((item) => item.status === "running")) return "running";
-  return "done";
-}
-
-function activityLabel(
-  family: ToolFamily,
-  status: GenericToolStatus,
-  collected: boolean,
-  toolName: string,
-): string {
-  const failed = status === "error";
-  const running = status === "running";
-  if (family === "content-search") {
-    if (failed) return collected ? "Could not review sources" : "Could not search files";
-    if (collected) return running ? "Reviewing sources" : "Reviewed sources";
-    return running ? "Searching files" : "Searched files";
-  }
-  if (family === "file-search") {
-    if (failed) return "Could not find files";
-    return running ? "Finding files" : "Found files";
-  }
-  if (family === "list") {
-    if (failed) return "Could not list files";
-    return running ? "Listing files" : "Listed files";
-  }
-  if (family === "read") {
-    if (failed) return collected ? "Could not read source" : "Could not read file";
-    if (collected) return running ? "Reading source" : "Read source";
-    return running ? "Reading file" : "Read file";
-  }
-  if (family === "memory") {
-    if (failed) return "Could not search memory";
-    return running ? "Searching memory" : "Searched memory";
-  }
-  const name = humanizeToolName(toolName);
-  if (failed) return `${name} failed`;
-  return running ? `Running ${name}` : `Ran ${name}`;
-}
-
-function activityAside(items: GenericToolRunItem[], family: ToolFamily): string {
-  const pathCount = uniqueValues(items, ["path", "file_path"]).length;
-  if (pathCount > 1) return `${pathCount} files`;
-  if (items.length > 1) {
-    if (family === "content-search" || family === "file-search" || family === "memory") {
-      return `${items.length} searches`;
-    }
-    return `${items.length} actions`;
-  }
-  return "";
 }
 
 function activityIcon(family: ToolFamily): LucideIcon {
@@ -251,20 +199,7 @@ function uniqueToolNames(items: GenericToolRunItem[]): string[] {
 function safeError(items: GenericToolRunItem[]): string | undefined {
   const error = items.find((item) => item.error)?.error;
   if (!error) return undefined;
-  return truncateMiddle(redactSensitiveText(error), 320);
-}
-
-function redactSensitiveText(value: string): string {
-  return value
-    .replace(/(https?:\/\/)[^/@\s]+@/gi, "$1<redacted>@")
-    .replace(
-      /(["']?authorization["']?\s*[:=]\s*["']?)[^"'\r\n,;}]+/gi,
-      "$1<redacted>",
-    )
-    .replace(
-      /(["']?(?:api[_-]?key|access[_-]?token|token|secret|password)["']?\s*[:=]\s*)["']?[^"'\s,&;}]+["']?/gi,
-      "$1<redacted>",
-    );
+  return truncateMiddle(redactActivityText(error), 320);
 }
 
 function uniqueEvidence(evidence: ActivityEvidence[]): ActivityEvidence[] {
@@ -282,10 +217,4 @@ function truncateMiddle(value: string, maxLength: number): string {
   const head = Math.ceil((maxLength - 1) * 0.62);
   const tail = Math.floor((maxLength - 1) * 0.38);
   return `${value.slice(0, head)}…${value.slice(-tail)}`;
-}
-
-function humanizeToolName(name: string): string {
-  return name
-    .replace(/[._-]+/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }

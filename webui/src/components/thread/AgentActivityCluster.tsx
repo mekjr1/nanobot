@@ -3,7 +3,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock3,
-  FileImage,
   Layers,
   Search,
   Server,
@@ -18,6 +17,11 @@ import { FileReferenceChip } from "@/components/FileReferenceChip";
 import { StreamingLabelSheen } from "@/components/MessageBubble";
 import { ActivityEvidencePreview } from "@/components/thread/activity/ActivityEvidencePreview";
 import { ActivityStep } from "@/components/thread/activity/ActivityStep";
+import {
+  compactActivityPath,
+  redactShellCommand,
+  safeActivityDetail,
+} from "@/components/thread/activity/activity-text";
 import { DiffPair } from "@/components/thread/activity/DiffPair";
 import { FileEditGroup, hasVisibleDiffStats, type FileEditSummary } from "@/components/thread/activity/FileEditRow";
 import { GenericToolRun } from "@/components/thread/activity/GenericToolRun";
@@ -30,9 +34,12 @@ import {
 import { ReasoningRow } from "@/components/thread/activity/ReasoningRow";
 import { describeMcpActivity } from "@/components/thread/activity/mcp-activity-model";
 import { ThinkingReasoningShell } from "@/components/thread/activity/ThinkingReasoningShell";
+import {
+  describeTraceLine,
+  type TraceDescription,
+} from "@/components/thread/activity/trace-activity-model";
 import { WebSearchRun } from "@/components/thread/activity/WebSearchRun";
 import { webSearchRunsByTraceLine } from "@/components/thread/activity/web-search-model";
-import { displayWebHost, formatCompactWebUrl, parsePublicHttpUrl } from "@/components/thread/activity/web-url";
 import {
   activityEvidenceFromMessageMedia,
   activityEvidenceFromToolEvent,
@@ -93,7 +100,6 @@ interface McpRunSummary {
   displayName: string;
   toolName: string;
   args: unknown;
-  argsPreview: string;
   status: McpRunStatus;
   error?: string;
 }
@@ -743,6 +749,7 @@ function ActivityTraceList({
         key={`${line}-${index}`}
         line={line}
         active={active && index === lines.length - 1}
+        state={stateByLine?.get(line)}
         evidence={evidenceByLine?.get(line) ?? []}
       />,
     );
@@ -807,7 +814,7 @@ function ActivityTraceTimeline({
       const evidence = evidenceByLine.get(line) ?? [];
       if (evidence.length) {
         items.push(
-          <ActivityEvidenceList
+          <ActivityEvidenceResult
             key={`${message.id}:web-search-evidence:${webSearchRun.key}:${index}`}
             evidence={evidence}
           />,
@@ -831,7 +838,7 @@ function ActivityTraceTimeline({
       const evidence = evidenceByLine.get(line) ?? [];
       if (evidence.length) {
         items.push(
-          <ActivityEvidenceList
+          <ActivityEvidenceResult
             key={`${message.id}:cli-evidence:${cliRun.key}:${index}`}
             evidence={evidence}
           />,
@@ -855,7 +862,7 @@ function ActivityTraceTimeline({
       const evidence = evidenceByLine.get(line) ?? [];
       if (evidence.length) {
         items.push(
-          <ActivityEvidenceList
+          <ActivityEvidenceResult
             key={`${message.id}:mcp-evidence:${mcpRun.key}:${index}`}
             evidence={evidence}
           />,
@@ -881,7 +888,7 @@ function ActivityTraceTimeline({
     const evidence = evidenceByLine.get(line) ?? [];
     if (evidence.length) {
       items.push(
-        <ActivityEvidenceList
+        <ActivityEvidenceResult
           key={`${message.id}:web-search-evidence:${run.key}:event`}
           evidence={evidence}
         />,
@@ -913,7 +920,7 @@ function ActivityTraceTimeline({
 
   if (trailingEvidence.length) {
     items.push(
-      <ActivityEvidenceList
+      <ActivityEvidenceResult
         key={`${message.id}:media-evidence`}
         evidence={trailingEvidence}
       />,
@@ -928,9 +935,21 @@ function ActivityTraceTimeline({
   );
 }
 
-function ActivityTraceRow({ line, active, evidence = [] }: { line: string; active: boolean; evidence?: ActivityEvidence[] }) {
-  const trace = describeTraceLine(line);
-  const Icon = trace.icon ?? (trace.kind === "search"
+function ActivityTraceRow({
+  line,
+  active,
+  state,
+  evidence = [],
+}: {
+  line: string;
+  active: boolean;
+  state?: GenericToolState;
+  evidence?: ActivityEvidence[];
+}) {
+  const status = state?.status ?? (active ? "running" : "done");
+  const trace = describeTraceLine(line, status);
+  const rowActive = status === "running" && active;
+  const Icon = trace.icon === "clock" ? Clock3 : (trace.kind === "search"
     ? Search
     : trace.kind === "done"
       ? CheckCircle2
@@ -938,40 +957,34 @@ function ActivityTraceRow({ line, active, evidence = [] }: { line: string; activ
         ? Wrench
         : Layers);
   return (
-    <ActivityStep
-      as="li"
-      marker={<TraceIconMark trace={trace} fallbackIcon={Icon} active={active} />}
-      active={active && trace.kind !== "done"}
-      tone={trace.kind === "done" ? "success" : active ? "active" : "neutral"}
-      label={trace.label}
-      detail={trace.detail}
-      title={`${trace.label}${trace.detail ? ` ${trace.detail}` : ""}`}
-    >
-      <ActivityEvidencePreview evidence={evidence} />
-    </ActivityStep>
-  );
-}
-
-function ActivityEvidenceList({ evidence }: { evidence: ActivityEvidence[] }) {
-  return (
-    <ul className="space-y-1">
+    <>
       <ActivityStep
         as="li"
-        icon={FileImage}
-        tone="success"
-        label={evidenceLabel(evidence)}
-      >
-        <ActivityEvidencePreview evidence={evidence} />
-      </ActivityStep>
-    </ul>
+        marker={<TraceIconMark trace={trace} fallbackIcon={Icon} active={rowActive} />}
+        active={rowActive && trace.kind !== "done"}
+        tone={status === "error" ? "error" : status === "done" ? "success" : "active"}
+        label={trace.label}
+        detail={trace.detail}
+        aside={status === "error" ? <AlertCircle className="h-3 w-3 text-destructive/75" aria-hidden /> : null}
+        title={state?.error
+          ? safeActivityDetail(state.error)
+          : `${trace.label}${trace.detail ? ` ${trace.detail}` : ""}`}
+      />
+      {evidence.length ? (
+        <li className="ml-[1.625rem] mt-1 list-none">
+          <ActivityEvidencePreview evidence={evidence} />
+        </li>
+      ) : null}
+    </>
   );
 }
 
-function evidenceLabel(evidence: ActivityEvidence[]): string {
-  const first = evidence[0]?.attachment.kind;
-  if (first === "image") return evidence.length > 1 ? "Found images" : "Found image";
-  if (first === "video") return evidence.length > 1 ? "Found videos" : "Found video";
-  return evidence.length > 1 ? "Found files" : "Found file";
+function ActivityEvidenceResult({ evidence }: { evidence: ActivityEvidence[] }) {
+  return (
+    <div className="ml-[1.625rem] mt-1">
+      <ActivityEvidencePreview evidence={evidence} />
+    </div>
+  );
 }
 
 function toolEvidenceByTraceLine(message: UIMessage): Map<string, ActivityEvidence[]> {
@@ -1023,15 +1036,6 @@ function toolProgressError(error: unknown): string | undefined {
     }
   }
   return undefined;
-}
-
-interface TraceDescription {
-  kind: "search" | "tool" | "done" | "trace";
-  label: string;
-  detail: string;
-  icon?: LucideIcon;
-  url?: string;
-  host?: string;
 }
 
 function TraceIconMark({
@@ -1086,204 +1090,6 @@ function TraceIconMark({
       aria-hidden
     />
   );
-}
-
-function describeTraceLine(line: string): TraceDescription {
-  const trimmed = line.trim();
-  const functionMatch = /^([a-zA-Z0-9_.-]+)\((.*)\)$/.exec(trimmed);
-  const name = functionMatch?.[1] ?? "";
-  const args = functionMatch?.[2] ?? "";
-  const parsedUrl = traceUrlFromArgs(args, trimmed);
-  const webDetail = parsedUrl ? formatCompactWebUrl(parsedUrl) : "";
-  const plainWebReadTrace =
-    !!parsedUrl && /\b(fetch(?:ing|ed)?|read(?:ing)?|opened?|opening)\b/i.test(trimmed);
-  if (/search/i.test(name)) {
-    return { kind: "search", label: "Searching", detail: previewTraceDetail(args, trimmed) };
-  }
-  if (/fetch|read|open/i.test(name) || plainWebReadTrace) {
-    return {
-      kind: "tool",
-      label: "Reading",
-      detail: webDetail || previewTraceDetail(args, trimmed),
-      url: parsedUrl?.href,
-      host: parsedUrl ? displayWebHost(parsedUrl.hostname) : undefined,
-    };
-  }
-  if (isShellTraceName(name)) {
-    return describeShellTrace(args, trimmed);
-  }
-  if (name) {
-    return { kind: "tool", label: "Using", detail: genericToolTraceDetail(name, args) };
-  }
-  if (/done|complete|success/i.test(trimmed)) {
-    return { kind: "done", label: "Done", detail: trimmed };
-  }
-  return { kind: "trace", label: "Working", detail: trimmed };
-}
-
-function isShellTraceName(name: string): boolean {
-  const compact = name.toLowerCase().split(".").pop() || name.toLowerCase();
-  return new Set([
-    "exec",
-    "exec_command",
-    "execute_command",
-    "run_command",
-    "run_shell",
-    "shell",
-    "terminal",
-    "bash",
-    "sh",
-  ]).has(compact);
-}
-
-function describeShellTrace(args: string, fallback: string): TraceDescription {
-  const command = shellCommandFromArgs(args) || fallback;
-  if (/^(?:\/(?:usr\/)?bin\/)?date(?:\s|$)/i.test(command.trim())) {
-    return {
-      kind: "tool",
-      label: "Checking current time",
-      detail: "",
-      icon: Clock3,
-    };
-  }
-  return {
-    kind: "tool",
-    label: "Command",
-    detail: summarizeShellCommand(command),
-  };
-}
-
-function shellCommandFromArgs(args: string): string {
-  const compactArgs = args.trim();
-  if (!compactArgs) return "";
-  try {
-    const parsed = JSON.parse(compactArgs) as unknown;
-    if (typeof parsed === "string") return parsed;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "";
-    const record = parsed as Record<string, unknown>;
-    for (const key of ["command", "cmd", "script", "input"]) {
-      const value = record[key];
-      if (typeof value === "string" && value.trim()) return value;
-    }
-  } catch {
-    return compactArgs.replace(/^["']|["']$/g, "");
-  }
-  return "";
-}
-
-function summarizeShellCommand(command: string): string {
-  const redacted = redactShellCommand(command.replace(/\r\n/g, "\n"));
-  const lines = redacted
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const firstLine = compactShellPath(lines[0] || "command");
-  const firstPreview = truncateMiddle(firstLine, 92);
-  if (lines.length <= 1) return firstPreview;
-  return `${firstPreview} · script, ${lines.length} lines`;
-}
-
-function redactShellCommand(command: string): string {
-  return command
-    .replace(/\b((?:[A-Z0-9_]*)(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH)(?:[A-Z0-9_]*))=(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1=••••")
-    .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 ••••")
-    .replace(/(--(?:api-?key|token|secret|password)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/gi, "$1••••")
-    .replace(/([?&](?:api_?key|token|secret|password)=)[^&\s]+/gi, "$1••••");
-}
-
-function compactShellPath(value: string): string {
-  return value
-    .replace(/\/Users\/[^/\s"']+/g, "~")
-    .replace(/\/private\/tmp\/[^\s"']+/g, "/tmp/…")
-    .replace(/\/var\/folders\/[^\s"']+/g, "/var/folders/…");
-}
-
-function truncateMiddle(value: string, maxLength: number): string {
-  if (value.length <= maxLength) return value;
-  const head = Math.ceil((maxLength - 1) * 0.62);
-  const tail = Math.floor((maxLength - 1) * 0.38);
-  return `${value.slice(0, head)}…${value.slice(-tail)}`;
-}
-
-function traceUrlFromArgs(args: string, fallback: string): URL | null {
-  const candidates: string[] = [];
-  const compactArgs = args.trim();
-  if (compactArgs) {
-    try {
-      collectUrlCandidates(JSON.parse(compactArgs), candidates);
-    } catch {
-      candidates.push(compactArgs.replace(/^["']|["']$/g, ""));
-    }
-  }
-  candidates.push(fallback);
-  for (const candidate of candidates) {
-    const url = parsePublicHttpUrl(candidate);
-    if (url) return url;
-    const embedded = candidate.match(/https?:\/\/[^\s"'<>),]+/i)?.[0];
-    if (embedded) {
-      const embeddedUrl = parsePublicHttpUrl(embedded);
-      if (embeddedUrl) return embeddedUrl;
-    }
-  }
-  return null;
-}
-
-function collectUrlCandidates(value: unknown, candidates: string[]) {
-  if (typeof value === "string") {
-    candidates.push(value);
-    return;
-  }
-  if (!value || typeof value !== "object") return;
-  if (Array.isArray(value)) {
-    for (const item of value.slice(0, 6)) collectUrlCandidates(item, candidates);
-    return;
-  }
-  const record = value as Record<string, unknown>;
-  for (const key of ["url", "uri", "href", "link"]) {
-    if (typeof record[key] === "string") candidates.push(record[key]);
-  }
-}
-
-function genericToolTraceDetail(name: string, args: string): string {
-  const preview = previewGenericToolArgs(args);
-  return preview ? `${name} ${preview}` : name;
-}
-
-function previewGenericToolArgs(args: string): string {
-  const compactArgs = args.trim();
-  if (!compactArgs) return "";
-  try {
-    return previewGenericArgsObject(JSON.parse(compactArgs) as unknown);
-  } catch {
-    return compactArgs.replace(/^["']|["']$/g, "");
-  }
-}
-
-function previewGenericArgsObject(argsObject: unknown): string {
-  if (!argsObject || typeof argsObject !== "object" || Array.isArray(argsObject)) {
-    return previewScalar(argsObject) ?? "";
-  }
-  const record = argsObject as Record<string, unknown>;
-  const entries: string[] = [];
-  for (const key of ["query", "glob", "pattern", "path", "file_path", "url", "name", "id", "title"]) {
-    const preview = previewScalar(record[key]);
-    if (preview) entries.push(`${key}: ${preview}`);
-    if (entries.length >= 2) return entries.join(" · ");
-  }
-  return entries.join(" · ");
-}
-
-function previewTraceDetail(args: string, fallback: string): string {
-  const compactArgs = args.trim();
-  if (!compactArgs) return fallback;
-  try {
-    const parsed = JSON.parse(compactArgs) as unknown;
-    const preview = previewMcpArgs(parsed);
-    if (preview) return preview;
-  } catch {
-    // Keep the original trace text for non-JSON progress hints.
-  }
-  return compactArgs.replace(/^["']|["']$/g, "");
 }
 
 const CLI_RUN_TOOL_NAMES = new Set(["run_cli_app", "cli_anything_run"]);
@@ -1441,6 +1247,8 @@ function collectCliRuns(messages: UIMessage[]): CliRunSummary[] {
 }
 
 function titleFromPresetName(name: string): string {
+  const productName = PRODUCT_NAME_OVERRIDES[name.toLowerCase()];
+  if (productName) return productName;
   return name
     .split(/[-_]/)
     .filter(Boolean)
@@ -1448,27 +1256,11 @@ function titleFromPresetName(name: string): string {
     .join(" ") || name;
 }
 
-function previewScalar(value: unknown): string | null {
-  if (typeof value === "string" && value.trim()) return value.trim();
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  return null;
-}
-
-function previewMcpArgs(argsObject: unknown): string {
-  if (!argsObject || typeof argsObject !== "object" || Array.isArray(argsObject)) {
-    return previewScalar(argsObject) ?? "";
-  }
-  const record = argsObject as Record<string, unknown>;
-  for (const key of ["url", "query", "q", "path", "name", "id", "title", "message", "text"]) {
-    const preview = previewScalar(record[key]);
-    if (preview) return `${key}: ${preview}`;
-  }
-  const entries = Object.entries(record)
-    .filter(([, value]) => previewScalar(value) !== null)
-    .slice(0, 2)
-    .map(([key, value]) => `${key}: ${previewScalar(value)}`);
-  return entries.join(" · ");
-}
+const PRODUCT_NAME_OVERRIDES: Record<string, string> = {
+  github: "GitHub",
+  gitlab: "GitLab",
+  openai: "OpenAI",
+};
 
 function mcpRunFromToolName(
   toolName: string,
@@ -1484,7 +1276,6 @@ function mcpRunFromToolName(
     displayName: titleFromPresetName(presetName),
     toolName: match[2],
     args: argsObject,
-    argsPreview: previewMcpArgs(argsObject),
     status: options.status,
     error: options.error,
   };
@@ -1572,8 +1363,8 @@ function cliActivitySummaryKey(status: CliRunStatus | undefined, active: boolean
 }
 
 function cliActivitySummaryDefault(status: CliRunStatus | undefined, active: boolean): string {
-  if (status === "error") return "Failed @{{name}}";
-  return `${active && status === "running" ? "Using" : "Used"} @{{name}}`;
+  if (status === "error") return "{{name}} failed";
+  return `${active && status === "running" ? "Using" : "Used"} {{name}}`;
 }
 
 function cliActivityManySummaryKey(runs: CliRunSummary[], active: boolean): string {
@@ -1586,16 +1377,6 @@ function cliActivityManySummaryKey(runs: CliRunSummary[], active: boolean): stri
 function cliActivityManySummaryDefault(runs: CliRunSummary[], active: boolean): string {
   if (runs.some((run) => run.status === "error")) return "{{count}} CLI apps failed";
   return `${active && runs.some((run) => run.status === "running") ? "Using" : "Used"} {{count}} CLI apps`;
-}
-
-function cliRunLabelKey(run: CliRunSummary, active: boolean): string {
-  if (run.status === "error") return "message.cliRunFailed";
-  return active && run.status === "running" ? "message.cliRunRunning" : "message.cliRunRan";
-}
-
-function cliRunLabelDefault(run: CliRunSummary, active: boolean): string {
-  if (run.status === "error") return "Failed";
-  return active && run.status === "running" ? "Using" : "Used";
 }
 
 function mcpActivitySummaryKey(status: McpRunStatus | undefined, active: boolean): string {
@@ -1721,40 +1502,38 @@ function CliRunGroup({
 }
 
 function CliRunRow({ run, active, app }: { run: CliRunSummary; active: boolean; app?: CliAppInfo }) {
-  const { t } = useTranslation();
-  const args = formatCliArgs(run);
+  const args = compactActivityPath(redactShellCommand(formatCliArgs(run)));
+  const error = run.error ? safeActivityDetail(run.error) : "";
   const failed = run.status === "error";
   const rowActive = active && run.status === "running";
   const color = failed ? "#DC2626" : app?.brand_color || "#0891B2";
   const logoUrls = useMemo(() => logoFallbackUrls(app?.logo_url), [app?.logo_url]);
   const { logoUrl, onLogoError, onLogoLoad } = useLogoFallback(logoUrls);
-  const label = t(cliRunLabelKey(run, active), {
-    defaultValue: cliRunLabelDefault(run, active),
-  });
+  const displayName = app?.display_name || titleFromPresetName(run.name);
+  const action = failed ? "Failed" : rowActive ? "Running" : "Completed";
 
   return (
     <ActivityStep
       as="li"
       active={rowActive}
       tone={failed ? "error" : rowActive ? "active" : run.status === "done" ? "success" : "neutral"}
-      title={`${label} @${run.name}${args ? ` ${args}` : ""}${run.error ? ` ${run.error}` : ""}`}
-      label={label}
+      title={`${displayName} · ${action}${args ? ` ${args}` : ""}${error ? ` · ${error}` : ""}`}
+      label={<span className="block truncate">{displayName}</span>}
       detail={(
         <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="max-w-[11rem] shrink-0 truncate font-mono text-[12.5px] font-semibold text-foreground/90">
-            @{run.name}
+          <span className={cn(
+            "shrink-0 text-[12px]",
+            failed ? "text-destructive/72" : "text-foreground/76",
+          )}>
+            {action}
           </span>
-          {run.error ? (
+          {error ? (
             <span className="min-w-0 truncate text-[12px] text-destructive/72">
-              {run.error}
+              {error}
             </span>
           ) : args ? (
             <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground/72">
               {args}
-            </span>
-          ) : run.workingDir ? (
-            <span className="min-w-0 truncate text-[12px] text-muted-foreground/55">
-              {run.workingDir}
             </span>
           ) : null}
         </span>
@@ -1831,13 +1610,14 @@ function McpRunRow({ run, active, preset }: { run: McpRunSummary; active: boolea
     run.args,
     failed ? "error" : rowActive ? "running" : "done",
   );
+  const error = run.error ? safeActivityDetail(run.error) : "";
 
   return (
     <ActivityStep
       as="li"
       active={rowActive}
       tone={failed ? "error" : rowActive ? "active" : run.status === "done" ? "success" : "neutral"}
-      title={`${displayName} · ${activity.action}${activity.target ? ` ${activity.target}` : ""} · ${run.toolName}${run.argsPreview ? ` ${run.argsPreview}` : ""}${run.error ? ` ${run.error}` : ""}`}
+      title={`${displayName} · ${activity.action}${activity.target ? ` ${activity.target}` : ""}${error ? ` · ${error}` : ""}`}
       label={<span className="block max-w-[12rem] truncate">{displayName}</span>}
       detail={(
         <span className="flex min-w-0 items-baseline gap-1.5">

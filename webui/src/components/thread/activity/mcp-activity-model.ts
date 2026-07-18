@@ -1,3 +1,6 @@
+import { safeActivityDetail } from "./activity-text";
+import { formatCompactWebUrl, parseSafeActivityHttpUrl } from "./web-url";
+
 export type McpActivityStatus = "running" | "done" | "error";
 
 export interface McpActivityDescription {
@@ -83,14 +86,10 @@ function value(args: unknown, keys: string[]): string | undefined {
 }
 
 function compactUrl(value: string): string {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return value;
-    const path = url.pathname === "/" ? "" : url.pathname.replace(/\/$/, "");
-    return `${url.hostname.replace(/^www\./i, "")}${path}${url.search}`;
-  } catch {
-    return value;
-  }
+  const url = parseSafeActivityHttpUrl(value);
+  if (url) return formatCompactWebUrl(url);
+  if (/^https?:\/\//i.test(value.trim())) return "Private address";
+  return safeActivityDetail(value, 80);
 }
 
 function humanizeToolName(value: string): string {

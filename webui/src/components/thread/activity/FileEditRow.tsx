@@ -176,7 +176,7 @@ function FileEditRow({
       active={editing}
       tone={failed ? "error" : editing ? "active" : "success"}
       className="text-xs"
-      contentClassName={failed || showDiff ? "min-w-0" : "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3"}
+      contentClassName={showDiff ? "min-w-0" : undefined}
       title={rawFailureDetail || edit.absolute_path || edit.path}
       label={edit.pending && !edit.path
         ? t("message.fileEditPreparing", { defaultValue: "Preparing file edit…" })
@@ -193,14 +193,11 @@ function FileEditRow({
             testId="activity-file-reference"
           />
         )}
-      detail={null}
+      detail={failed ? (
+        <span className="text-destructive/75">{failureDetail}</span>
+      ) : null}
       aside={hasCountedDiff ? <DiffPair added={edit.added} deleted={edit.deleted} /> : null}
     >
-      {failed ? (
-        <span className="block max-w-[42rem] truncate text-[11px] leading-4 text-destructive/75">
-          {failureDetail}
-        </span>
-      ) : null}
       {showDiff ? (
         <FileUnifiedDiff
           diff={edit.diff!}

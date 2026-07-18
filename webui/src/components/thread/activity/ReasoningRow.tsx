@@ -5,13 +5,16 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 import { ActivityStep } from "./ActivityStep";
+import { compactReasoningPreview } from "./reasoning-preview";
 
 export function ReasoningRow({
   text,
   streaming,
+  className,
 }: {
   text: string;
   streaming: boolean;
+  className?: string;
 }) {
   const { t } = useTranslation();
   const fallback = streaming
@@ -23,19 +26,13 @@ export function ReasoningRow({
       marker={<ReasoningMarker streaming={streaming} />}
       active={streaming}
       tone={streaming ? "active" : "success"}
-      label={<span className="block min-w-0 truncate italic text-muted-foreground/78">{preview}</span>}
-      title={text.trim() || fallback}
+      label={preview}
+      labelClassName="italic text-muted-foreground/78"
+      title={preview}
       contentClassName="overflow-hidden"
+      className={className}
     />
   );
-}
-
-function compactReasoningPreview(value: string): string {
-  return value
-    .replace(/\[([^\]]+)]\([^)]+\)/g, "$1")
-    .replace(/[*_#`~]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function ReasoningMarker({ streaming }: { streaming: boolean }) {
