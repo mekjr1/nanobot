@@ -28,6 +28,7 @@ import {
   parseGenericToolTrace,
 } from "@/components/thread/activity/generic-tool-model";
 import { ReasoningRow } from "@/components/thread/activity/ReasoningRow";
+import { describeMcpActivity } from "@/components/thread/activity/mcp-activity-model";
 import { ThinkingReasoningShell } from "@/components/thread/activity/ThinkingReasoningShell";
 import { WebSearchRun } from "@/components/thread/activity/WebSearchRun";
 import { webSearchRunsByTraceLine } from "@/components/thread/activity/web-search-model";
@@ -91,6 +92,7 @@ interface McpRunSummary {
   presetName: string;
   displayName: string;
   toolName: string;
+  args: unknown;
   argsPreview: string;
   status: McpRunStatus;
   error?: string;
@@ -1481,6 +1483,7 @@ function mcpRunFromToolName(
     presetName,
     displayName: titleFromPresetName(presetName),
     toolName: match[2],
+    args: argsObject,
     argsPreview: previewMcpArgs(argsObject),
     status: options.status,
     error: options.error,
@@ -1615,16 +1618,6 @@ function mcpActivityManySummaryKey(runs: McpRunSummary[], active: boolean): stri
 function mcpActivityManySummaryDefault(runs: McpRunSummary[], active: boolean): string {
   if (runs.some((run) => run.status === "error")) return "{{count}} MCP calls failed";
   return `${active && runs.some((run) => run.status === "running") ? "Using" : "Used"} {{count}} MCP tools`;
-}
-
-function mcpRunLabelKey(run: McpRunSummary, active: boolean): string {
-  if (run.status === "error") return "message.mcpRunFailed";
-  return active && run.status === "running" ? "message.mcpRunRunning" : "message.mcpRunRan";
-}
-
-function mcpRunLabelDefault(run: McpRunSummary, active: boolean): string {
-  if (run.status === "error") return "Failed";
-  return active && run.status === "running" ? "Using" : "Used";
 }
 
 function fileActivityVerb(editing: boolean, failed: boolean, deleted: boolean): string {
@@ -1827,37 +1820,35 @@ function McpRunGroup({
 }
 
 function McpRunRow({ run, active, preset }: { run: McpRunSummary; active: boolean; preset?: McpPresetInfo }) {
-  const { t } = useTranslation();
   const failed = run.status === "error";
   const rowActive = active && run.status === "running";
   const color = failed ? "#DC2626" : preset?.brand_color || "#6D5DF6";
   const logoUrls = useMemo(() => logoFallbackUrls(preset?.logo_url), [preset?.logo_url]);
   const { logoUrl, onLogoError, onLogoLoad } = useLogoFallback(logoUrls);
   const displayName = preset?.display_name || run.displayName;
-  const label = t(mcpRunLabelKey(run, active), {
-    defaultValue: mcpRunLabelDefault(run, active),
-  });
+  const activity = describeMcpActivity(
+    run.toolName,
+    run.args,
+    failed ? "error" : rowActive ? "running" : "done",
+  );
 
   return (
     <ActivityStep
       as="li"
       active={rowActive}
       tone={failed ? "error" : rowActive ? "active" : run.status === "done" ? "success" : "neutral"}
-      title={`${label} ${displayName} ${run.toolName}${run.argsPreview ? ` ${run.argsPreview}` : ""}${run.error ? ` ${run.error}` : ""}`}
-      label={label}
+      title={`${displayName} · ${activity.action}${activity.target ? ` ${activity.target}` : ""} · ${run.toolName}${run.argsPreview ? ` ${run.argsPreview}` : ""}${run.error ? ` ${run.error}` : ""}`}
+      label={<span className="block max-w-[12rem] truncate">{displayName}</span>}
       detail={(
         <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="max-w-[12rem] shrink-0 truncate text-[12.5px] font-semibold text-foreground/90">
-            {displayName}
-          </span>
           <span
             className={cn(
               "min-w-0 truncate text-[12px]",
-              run.error ? "text-destructive/72" : "font-mono text-muted-foreground/72",
+              run.error ? "text-destructive/72" : "text-foreground/82",
             )}
           >
-            {run.toolName}
-            {run.error ? ` · ${run.error}` : run.argsPreview ? ` · ${run.argsPreview}` : ""}
+            {activity.action}
+            {activity.target ? ` ${activity.target}` : ""}
           </span>
         </span>
       )}

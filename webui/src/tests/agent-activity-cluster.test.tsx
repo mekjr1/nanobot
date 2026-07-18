@@ -1088,13 +1088,13 @@ describe("AgentActivityCluster", () => {
     );
 
     const mcpRuns = screen.getByTestId("activity-mcp-runs");
-    expect(mcpRuns).toHaveTextContent("Using");
     expect(mcpRuns).toHaveTextContent("Browserbase");
-    expect(mcpRuns).toHaveTextContent("browser_navigate");
-    expect(mcpRuns).toHaveTextContent("url: https://example.com");
+    expect(mcpRuns).toHaveTextContent("Opening example.com");
     expect(screen.getByText("Browserbase").closest("li")).toContainElement(
-      screen.getByText("browser_navigate · url: https://example.com"),
+      screen.getByText("Opening example.com"),
     );
+    expect(screen.queryByText("Using")).not.toBeInTheDocument();
+    expect(screen.queryByText(/browser_navigate/)).not.toBeInTheDocument();
     expect(screen.getByTestId("activity-mcp-logo-browserbase")).toBeInTheDocument();
     expect(screen.queryByText(/mcp_browserbase_browser_navigate/)).not.toBeInTheDocument();
   });
