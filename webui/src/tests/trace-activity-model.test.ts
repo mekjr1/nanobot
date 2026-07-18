@@ -27,7 +27,7 @@ describe("trace activity semantics", () => {
   it.each([
     ["running", "Searching status test"],
     ["done", "Searched status test"],
-    ["error", "Search failed status test"],
+    ["error", "Could not search status test"],
   ] as const)("uses status-aware search copy for %s", (status, label) => {
     expect(describeTrace('web_search({"query":"status test"})', status).label).toBe(label);
   });

@@ -7,15 +7,12 @@ import { cn } from "@/lib/utils";
 export type ActivityStepTone = "neutral" | "active" | "success" | "error";
 
 export interface ActivityStepProps {
-  as?: "div" | "li";
   icon?: LucideIcon;
   marker?: ReactNode;
   label: ReactNode;
-  aside?: ReactNode;
-  children?: ReactNode;
+  ariaLabel?: string;
   active?: boolean;
   tone?: ActivityStepTone;
-  title?: string;
   className?: string;
   contentClassName?: string;
   labelClassName?: string;
@@ -24,15 +21,12 @@ export interface ActivityStepProps {
 }
 
 export function ActivityStep({
-  as: Component = "div",
   icon: Icon,
   marker,
   label,
-  aside,
-  children,
+  ariaLabel,
   active = false,
   tone = active ? "active" : "neutral",
-  title,
   className,
   contentClassName,
   labelClassName,
@@ -40,13 +34,13 @@ export function ActivityStep({
   style,
 }: ActivityStepProps) {
   return (
-    <Component
+    <div
       data-testid="activity-step"
+      aria-label={ariaLabel}
       className={cn(
         "relative grid min-w-0 grid-cols-[1.125rem_minmax(0,1fr)] gap-2 py-0.5 text-[13px] leading-5",
         className,
       )}
-      title={title}
       style={style}
     >
       <span
@@ -85,10 +79,8 @@ export function ActivityStep({
           >
             {label}
           </StreamingLabelSheen>
-          {aside ? <span className="ml-auto shrink-0">{aside}</span> : null}
         </div>
-        {children ? <div className="mt-1 min-w-0">{children}</div> : null}
       </div>
-    </Component>
+    </div>
   );
 }

@@ -31,7 +31,7 @@ describe("generic tool activity semantics", () => {
     ['update_goal({"action":"complete","recap":"private recap"})', "Updated long task", "complete"],
     ['write_stdin({"session_id":"session-1234567890-secret","chars":"private input"})', "Continued command", "session…ecret"],
     ['list_exec_sessions({})', "Checked running commands", ""],
-    ['screenshot({"path":"artifacts/home.png"})', "Captured screenshot", "artifacts/home.png"],
+    ['screenshot({"path":"artifacts/home.png"})', "Captured screenshot", ""],
     ['third_party_sync({"token":"secret","payload":"private payload"})', "Completed Third party sync", ""],
   ])("describes %s without exposing implementation syntax", (line, label, detail) => {
     const presentation = describeRun(line);

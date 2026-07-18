@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  AlertCircle,
   CheckCircle2,
   Clock3,
   Layers,
@@ -13,18 +12,13 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { cliAppInitials, mcpPresetInitials } from "@/components/CliAppMentionText";
-import { FileReferenceChip } from "@/components/FileReferenceChip";
-import { StreamingLabelSheen } from "@/components/MessageBubble";
-import { ActivityEvidencePreview } from "@/components/thread/activity/ActivityEvidencePreview";
 import { ActivityStep } from "@/components/thread/activity/ActivityStep";
 import { coalesceActivityMessages } from "@/components/thread/activity/activity-message-model";
 import {
   compactActivityPath,
   redactShellCommand,
-  safeActivityDetail,
 } from "@/components/thread/activity/activity-text";
-import { DiffPair } from "@/components/thread/activity/DiffPair";
-import { FileEditGroup, hasVisibleDiffStats, type FileEditSummary } from "@/components/thread/activity/FileEditRow";
+import { FileEditGroup, type FileEditSummary } from "@/components/thread/activity/FileEditRow";
 import { GenericToolRun } from "@/components/thread/activity/GenericToolRun";
 import {
   canGroupGenericToolRuns,
@@ -35,6 +29,7 @@ import {
 import { ReasoningRow } from "@/components/thread/activity/ReasoningRow";
 import { describeMcpActivity } from "@/components/thread/activity/mcp-activity-model";
 import { ThinkingReasoningShell } from "@/components/thread/activity/ThinkingReasoningShell";
+import { WebActivityRow } from "@/components/thread/activity/WebActivityRow";
 import {
   describeTraceLine,
   type TraceDescription,
@@ -42,17 +37,11 @@ import {
 import { WebSearchRun } from "@/components/thread/activity/WebSearchRun";
 import { webSearchRunsByTraceLine } from "@/components/thread/activity/web-search-model";
 import {
-  activityEvidenceFromMessageMedia,
-  activityEvidenceFromToolEvent,
   isAgentActivityMember,
   isReasoningOnlyAssistant,
-  type ActivityEvidence,
 } from "@/lib/activity-timeline";
-import { useFileEditDisplayMode } from "@/hooks/useFileEditDisplayMode";
 import { useLogoFallback } from "@/hooks/useLogoFallback";
-import { hasRenderableFileDiff } from "@/lib/file-diff";
-import type { FileEditDisplayMode } from "@/lib/local-preferences";
-import { faviconUrls, logoFallbackUrls } from "@/lib/provider-brand";
+import { logoFallbackUrls } from "@/lib/provider-brand";
 import { canonicalToolTrace, formatToolCallTrace } from "@/lib/tool-traces";
 import { cn } from "@/lib/utils";
 import type { CliAppInfo, McpPresetInfo, ToolProgressEvent, UIFileEdit, UIMessage } from "@/lib/types";
@@ -67,19 +56,6 @@ interface ActivityCounts {
   cliCount: number;
   mcpCount: number;
   fileCount: number;
-  added: number;
-  deleted: number;
-  hasDiffStats: boolean;
-  hasEditingFiles: boolean;
-  hasFailedFiles: boolean;
-  hasDeletedFiles: boolean;
-  primaryFilePath?: string;
-  primaryFileTooltipPath?: string;
-  primaryCliName?: string;
-  primaryCliStatus?: CliRunStatus;
-  primaryMcpName?: string;
-  primaryMcpDisplayName?: string;
-  primaryMcpStatus?: McpRunStatus;
 }
 
 interface CliRunSummary {
@@ -115,10 +91,6 @@ function countActivity(
   let toolCalls = 0;
   const cliCount = cliRuns.length;
   const mcpCount = mcpRuns.length;
-  const primaryCli = cliRuns[cliRuns.length - 1];
-  const primaryCliName = primaryCli?.name;
-  const primaryCliStatus = primaryCli?.status;
-  const primaryMcp = mcpRuns[mcpRuns.length - 1];
   for (const m of messages) {
     if (isReasoningOnlyAssistant(m)) {
       reasoningSteps += 1;
@@ -133,55 +105,12 @@ function countActivity(
       }
     }
   }
-  let added = 0;
-  let deleted = 0;
-  let hasDiffStats = false;
-  let hasEditingFiles = false;
-  let failedFileCount = 0;
-  let deletedFileCount = 0;
-  let primaryFilePath: string | undefined;
-  let primaryFileTooltipPath: string | undefined;
-  for (const edit of fileEdits) {
-    primaryFilePath = edit.path;
-    primaryFileTooltipPath = edit.absolute_path || edit.path;
-    if (edit.status === "editing") {
-      hasEditingFiles = true;
-    }
-    if (edit.status === "error") {
-      failedFileCount += 1;
-    }
-    if (edit.operation === "delete") {
-      deletedFileCount += 1;
-    }
-    if (edit.status === "error" || edit.binary) {
-      continue;
-    }
-    if (!hasVisibleDiffStats(edit)) {
-      continue;
-    }
-    hasDiffStats = true;
-    added += edit.added;
-    deleted += edit.deleted;
-  }
   return {
     reasoningSteps,
     toolCalls,
     cliCount,
     mcpCount,
     fileCount: fileEdits.length,
-    added,
-    deleted,
-    hasDiffStats,
-    hasEditingFiles,
-    hasFailedFiles: fileEdits.length > 0 && failedFileCount === fileEdits.length,
-    hasDeletedFiles: fileEdits.length > 0 && deletedFileCount === fileEdits.length,
-    primaryFilePath,
-    primaryFileTooltipPath,
-    primaryCliName,
-    primaryCliStatus,
-    primaryMcpName: primaryMcp?.presetName,
-    primaryMcpDisplayName: primaryMcp?.displayName,
-    primaryMcpStatus: primaryMcp?.status,
   };
 }
 
@@ -201,7 +130,7 @@ interface AgentActivityClusterProps {
 
 /**
  * Outer fold wrapping interleaved reasoning-only assistant rows and tool-trace rows.
- * Fixed max height with inner scroll; each block keeps its own small collapsible (reasoning / tools).
+ * Fixed max height with inner scroll and a single flat list of activity rows.
  */
 export function AgentActivityCluster({
   messages,
@@ -214,7 +143,6 @@ export function AgentActivityCluster({
   onOpenFilePreview,
 }: AgentActivityClusterProps) {
   const { t } = useTranslation();
-  const fileEditDisplayMode = useFileEditDisplayMode();
   const activityMessages = useMemo(() => coalesceActivityMessages(messages), [messages]);
   const fileEdits = useMemo(
     () => summarizeFileEdits(collectFileEdits(activityMessages), isTurnStreaming),
@@ -236,20 +164,7 @@ export function AgentActivityCluster({
     cliCount,
     mcpCount,
     fileCount,
-    added,
-    deleted,
-    hasDiffStats,
-    hasEditingFiles,
-    hasFailedFiles,
-    hasDeletedFiles,
-    primaryFilePath,
-    primaryFileTooltipPath,
-    primaryCliName,
-    primaryCliStatus,
-    primaryMcpDisplayName,
-    primaryMcpStatus,
   } = countActivity(activityMessages, fileEdits, cliRuns, mcpRuns);
-  const hasPendingFileEdit = fileEdits.some((edit) => edit.pending);
 
   const [userToggledOuter, setUserToggledOuter] = useState(false);
   const [outerOpenLocal, setOuterOpenLocal] = useState(false);
@@ -266,9 +181,6 @@ export function AgentActivityCluster({
     ? outerOpenLocal
     : isTurnStreaming || completionHoldOpen || (wasTurnStreaming && !isTurnStreaming);
 
-  const hasLiveEditingFiles = isTurnStreaming && hasEditingFiles;
-  const singleFilePath = fileCount === 1 ? primaryFilePath : undefined;
-  const singleFileTooltipPath = fileCount === 1 ? primaryFileTooltipPath : undefined;
   const hasVisibleActivity = reasoningSteps > 0 || toolCalls > 0 || cliCount > 0 || mcpCount > 0 || fileCount > 0;
   const hasOnlyFileActivity = fileCount > 0 && activityMessages.every(messageHasOnlyFileActivity);
   const hasNonReasoningActivity = toolCalls > 0 || cliCount > 0 || mcpCount > 0 || fileCount > 0;
@@ -303,76 +215,6 @@ export function AgentActivityCluster({
           duration: activityDuration,
           defaultValue: "Thought for {{duration}}",
         });
-
-  const fileActivitySummary = fileCount > 0
-    ? hasPendingFileEdit && !singleFilePath
-      ? t("message.fileActivityPreparing", { defaultValue: "Preparing edit…" })
-      : singleFilePath
-      ? t(fileActivitySummaryKey(hasLiveEditingFiles, hasFailedFiles, hasDeletedFiles), {
-          file: shortFileName(singleFilePath),
-          defaultValue: `${fileActivityVerb(hasLiveEditingFiles, hasFailedFiles, hasDeletedFiles)} {{file}}`,
-        })
-      : t(fileActivityManySummaryKey(hasLiveEditingFiles, hasFailedFiles, hasDeletedFiles), {
-          count: fileCount,
-          defaultValue: `${fileActivityVerb(hasLiveEditingFiles, hasFailedFiles, hasDeletedFiles)} {{count}} changes`,
-        })
-    : "";
-
-  const cliActivitySummary = cliCount > 0
-    ? cliCount === 1 && primaryCliName
-      ? t(cliActivitySummaryKey(primaryCliStatus, isTurnStreaming), {
-          name: primaryCliName,
-          defaultValue: cliActivitySummaryDefault(primaryCliStatus, isTurnStreaming),
-        })
-      : t(cliActivityManySummaryKey(cliRuns, isTurnStreaming), {
-          count: cliCount,
-          defaultValue: cliActivityManySummaryDefault(cliRuns, isTurnStreaming),
-        })
-    : "";
-
-  const mcpActivitySummary = mcpCount > 0
-    ? mcpCount === 1 && primaryMcpDisplayName
-      ? t(mcpActivitySummaryKey(primaryMcpStatus, isTurnStreaming), {
-          name: primaryMcpDisplayName,
-          defaultValue: mcpActivitySummaryDefault(primaryMcpStatus, isTurnStreaming),
-        })
-      : t(mcpActivityManySummaryKey(mcpRuns, isTurnStreaming), {
-          count: mcpCount,
-          defaultValue: mcpActivityManySummaryDefault(mcpRuns, isTurnStreaming),
-        })
-    : "";
-
-  const summary = fileCount > 0
-    ? fileActivitySummary
-    : cliCount > 0
-      ? cliActivitySummary
-    : mcpCount > 0
-      ? mcpActivitySummary
-    : isTurnStreaming
-      ? reasoningSteps > 0
-        ? t("message.agentActivityLiveSummary", {
-            reasoning: reasoningSteps,
-            tools: toolCalls,
-            defaultValue: "Working… · {{reasoning}} steps · {{tools}} tool calls",
-          })
-        : toolCalls === 0 && fileCount > 0
-          ? t("message.agentActivityLiveFilesOnly", { defaultValue: "Working…" })
-        : t("message.agentActivityLiveToolsOnly", {
-            tools: toolCalls,
-            defaultValue: "Working… · {{tools}} tool calls",
-          })
-      : reasoningSteps > 0
-        ? t("message.agentActivitySummary", {
-            reasoning: reasoningSteps,
-            tools: toolCalls,
-            defaultValue: "{{reasoning}} steps · {{tools}} tool calls",
-          })
-        : toolCalls === 0 && fileCount > 0
-          ? t("message.agentActivityFilesOnly", { defaultValue: "File changes" })
-        : t("message.agentActivityToolsOnly", {
-            tools: toolCalls,
-            defaultValue: "{{tools}} tool calls",
-          });
 
   const cancelActivityScrollFrame = useCallback(() => {
     if (scrollFrameRef.current !== null) {
@@ -457,22 +299,12 @@ export function AgentActivityCluster({
 
   if (hasOnlyFileActivity) {
     return (
-      <FileEditFlatActivity
-        edits={fileEdits}
-        active={isTurnStreaming}
-        hasBodyBelow={hasBodyBelow}
-        summary={summary}
-        singleFilePath={singleFilePath}
-        singleFileTooltipPath={singleFileTooltipPath}
-        hasLiveEditingFiles={hasLiveEditingFiles}
-        hasFailedFiles={hasFailedFiles}
-        hasDeletedFiles={hasDeletedFiles}
-        added={added}
-        deleted={deleted}
-        hasDiffStats={hasDiffStats}
-        fileEditDisplayMode={fileEditDisplayMode}
-        onOpenFilePreview={onOpenFilePreview}
-      />
+      <div className={cn("w-full", hasBodyBelow && "mb-2")}>
+        <FileEditGroup
+          edits={fileEdits}
+          onOpenFilePreview={onOpenFilePreview}
+        />
+      </div>
     );
   }
 
@@ -481,31 +313,7 @@ export function AgentActivityCluster({
       <ThinkingReasoningShell
         active={isTurnStreaming}
         expanded={outerExpanded}
-        label={singleFilePath
-          ? fileActivityVerb(hasLiveEditingFiles, hasFailedFiles, hasDeletedFiles)
-          : thoughtLabel}
-        accessory={(
-          <>
-            {singleFilePath ? (
-              <FileReferenceChip
-                path={singleFilePath}
-                tooltipPath={singleFileTooltipPath}
-                previewPath={singleFileTooltipPath || singleFilePath}
-                onOpen={onOpenFilePreview}
-                active={hasLiveEditingFiles}
-                className="-my-0.5 min-w-0"
-                textClassName="text-xs"
-                testId="activity-header-file-reference"
-              />
-            ) : null}
-            {fileCount > 0 && hasDiffStats ? (
-              <span className="inline-flex min-w-0 items-center gap-1 text-muted-foreground/85">
-                <DiffPair added={added} deleted={deleted} />
-              </span>
-            ) : null}
-          </>
-        )}
-        summary={summary}
+        label={thoughtLabel}
         viewportRef={activityScrollRef}
         contentRef={activityContentRef}
         onToggle={toggleOuter}
@@ -520,7 +328,6 @@ export function AgentActivityCluster({
         {fileEdits.length ? (
           <FileEditGroup
             edits={fileEdits}
-            displayMode={fileEditDisplayMode}
             onOpenFilePreview={onOpenFilePreview}
           />
         ) : null}
@@ -532,100 +339,6 @@ export function AgentActivityCluster({
 function messageHasOnlyFileActivity(message: UIMessage): boolean {
   if (message.kind !== "trace" || !message.fileEdits?.length) return false;
   return traceLines(message).every((line) => !line.trim() || isFileEditTraceLine(line));
-}
-
-function FileEditFlatActivity({
-  edits,
-  active,
-  hasBodyBelow,
-  summary,
-  singleFilePath,
-  singleFileTooltipPath,
-  hasLiveEditingFiles,
-  hasFailedFiles,
-  hasDeletedFiles,
-  added,
-  deleted,
-  hasDiffStats,
-  fileEditDisplayMode,
-  onOpenFilePreview,
-}: {
-  edits: FileEditSummary[];
-  active: boolean;
-  hasBodyBelow: boolean;
-  summary: string;
-  singleFilePath?: string;
-  singleFileTooltipPath?: string;
-  hasLiveEditingFiles: boolean;
-  hasFailedFiles: boolean;
-  hasDeletedFiles: boolean;
-  added: number;
-  deleted: number;
-  hasDiffStats: boolean;
-  fileEditDisplayMode: FileEditDisplayMode;
-  onOpenFilePreview?: (path: string) => void;
-}) {
-  const diffOnlyRows = edits.length === 1
-    && !!singleFilePath
-    && fileEditDisplayMode !== "summary"
-    && edits.some((edit) => (
-      edit.status !== "editing"
-      && edit.status !== "error"
-      && hasRenderableFileDiff(edit.diff)
-    ));
-  const showRows = edits.length > 1
-    || edits.some((edit) => edit.status === "error" || edit.pending)
-    || (
-      fileEditDisplayMode !== "summary"
-      && edits.some((edit) => hasRenderableFileDiff(edit.diff))
-    );
-  return (
-    <div className={cn("w-full", hasBodyBelow && "mb-2")} aria-label={summary}>
-      <div
-        className={cn(
-          "flex max-w-full items-center gap-1.5 px-1 py-1",
-          "text-[12.5px] text-muted-foreground/72",
-        )}
-      >
-        <StreamingLabelSheen active={active} className="min-w-0">
-          {singleFilePath
-            ? fileActivityVerb(hasLiveEditingFiles, hasFailedFiles, hasDeletedFiles)
-            : summary}
-        </StreamingLabelSheen>
-        {singleFilePath ? (
-          <FileReferenceChip
-            path={singleFilePath}
-            tooltipPath={singleFileTooltipPath}
-            previewPath={singleFileTooltipPath || singleFilePath}
-            onOpen={onOpenFilePreview}
-            active={hasLiveEditingFiles}
-            className="-my-0.5 min-w-0"
-            textClassName="text-xs"
-            testId="activity-header-file-reference"
-          />
-        ) : null}
-        {hasDiffStats ? (
-          <span className="inline-flex min-w-0 items-center gap-1 text-muted-foreground/85">
-            <DiffPair added={added} deleted={deleted} />
-          </span>
-        ) : null}
-      </div>
-      {showRows ? (
-        <div className="mt-0.5 pl-4">
-          <FileEditGroup
-            edits={edits}
-            displayMode={fileEditDisplayMode}
-            density={diffOnlyRows ? "diff-only" : "default"}
-            onOpenFilePreview={onOpenFilePreview}
-          />
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function shortFileName(path: string): string {
-  return path.split(/[\\/]/).pop() || path;
 }
 
 function activityDurationMs(
@@ -706,12 +419,10 @@ function ActivityMessageTimeline({
 function ActivityTraceList({
   lines,
   active,
-  evidenceByLine,
   stateByLine,
 }: {
   lines: string[];
   active: boolean;
-  evidenceByLine?: Map<string, ActivityEvidence[]>;
   stateByLine?: Map<string, GenericToolState>;
 }) {
   const items: ReactNode[] = [];
@@ -738,7 +449,6 @@ function ActivityTraceList({
         trace,
         status: explicitState?.status === "running" && !active ? "done" : explicitState?.status ?? fallbackStatus,
         error: explicitState?.error,
-        evidence: evidenceByLine?.get(key) ?? [],
       };
       const previous = genericItems[genericItems.length - 1];
       if (previous && !canGroupGenericToolRuns(previous, item)) flushGenericItems(String(index));
@@ -753,16 +463,15 @@ function ActivityTraceList({
         line={line}
         active={active && index === lines.length - 1}
         state={stateByLine?.get(canonicalToolTrace(line))}
-        evidence={evidenceByLine?.get(canonicalToolTrace(line)) ?? []}
       />,
     );
   });
   flushGenericItems("tail");
 
   return (
-    <ul className="space-y-0.5">
+    <>
       {items}
-    </ul>
+    </>
   );
 }
 
@@ -781,9 +490,7 @@ function ActivityTraceTimeline({
   const cliRunsByLine = cliRunMapByTraceLine(message);
   const mcpRunsByLine = mcpRunMapByTraceLine(message);
   const webSearchRunsByLine = webSearchRunsByTraceLine(message.toolEvents ?? []);
-  const evidenceByLine = toolEvidenceByTraceLine(message);
   const genericStateByLine = genericToolStateByTraceLine(message);
-  const trailingEvidence = activityEvidenceFromMessageMedia(message);
   const renderedRunKeys = new Set<string>();
   const items: ReactNode[] = [];
   let normalLines: string[] = [];
@@ -795,7 +502,6 @@ function ActivityTraceTimeline({
         key={`${message.id}:trace:${suffix}`}
         lines={normalLines}
         active={active}
-        evidenceByLine={evidenceByLine}
         stateByLine={genericStateByLine}
       />,
     );
@@ -815,15 +521,6 @@ function ActivityTraceTimeline({
           turnActive={active}
         />,
       );
-      const evidence = evidenceByLine.get(traceKey) ?? [];
-      if (evidence.length) {
-        items.push(
-          <ActivityEvidenceResult
-            key={`${message.id}:web-search-evidence:${webSearchRun.key}:${index}`}
-            evidence={evidence}
-          />,
-        );
-      }
       return;
     }
 
@@ -839,15 +536,6 @@ function ActivityTraceTimeline({
           cliAppsByName={cliAppsByName}
         />,
       );
-      const evidence = evidenceByLine.get(traceKey) ?? [];
-      if (evidence.length) {
-        items.push(
-          <ActivityEvidenceResult
-            key={`${message.id}:cli-evidence:${cliRun.key}:${index}`}
-            evidence={evidence}
-          />,
-        );
-      }
       return;
     }
 
@@ -863,15 +551,6 @@ function ActivityTraceTimeline({
           mcpPresetsByName={mcpPresetsByName}
         />,
       );
-      const evidence = evidenceByLine.get(traceKey) ?? [];
-      if (evidence.length) {
-        items.push(
-          <ActivityEvidenceResult
-            key={`${message.id}:mcp-evidence:${mcpRun.key}:${index}`}
-            evidence={evidence}
-          />,
-        );
-      }
       return;
     }
 
@@ -880,7 +559,7 @@ function ActivityTraceTimeline({
 
   flushNormalLines("tail");
 
-  for (const [line, run] of webSearchRunsByLine) {
+  for (const run of webSearchRunsByLine.values()) {
     if (renderedRunKeys.has(run.key)) continue;
     items.push(
       <WebSearchRun
@@ -889,15 +568,6 @@ function ActivityTraceTimeline({
         turnActive={active}
       />,
     );
-    const evidence = evidenceByLine.get(line) ?? [];
-    if (evidence.length) {
-      items.push(
-        <ActivityEvidenceResult
-          key={`${message.id}:web-search-evidence:${run.key}:event`}
-          evidence={evidence}
-        />,
-      );
-    }
   }
   for (const run of cliRunsByLine.values()) {
     if (renderedRunKeys.has(run.key)) continue;
@@ -922,20 +592,11 @@ function ActivityTraceTimeline({
     );
   }
 
-  if (trailingEvidence.length) {
-    items.push(
-      <ActivityEvidenceResult
-        key={`${message.id}:media-evidence`}
-        evidence={trailingEvidence}
-      />,
-    );
-  }
-
   if (!items.length) return null;
   return (
-    <section className="min-w-0 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200">
+    <>
       {items}
-    </section>
+    </>
   );
 }
 
@@ -943,15 +604,13 @@ function ActivityTraceRow({
   line,
   active,
   state,
-  evidence = [],
 }: {
   line: string;
   active: boolean;
   state?: GenericToolState;
-  evidence?: ActivityEvidence[];
 }) {
   const status = state?.status ?? (active ? "running" : "done");
-  const trace = describeTraceLine(line, status);
+  const trace = describeTraceLine(line, status, state?.result);
   const rowActive = status === "running" && active;
   const Icon = trace.icon === "clock" ? Clock3 : (trace.kind === "search"
     ? Search
@@ -960,53 +619,32 @@ function ActivityTraceRow({
       : trace.kind === "tool"
         ? Wrench
         : Layers);
-  return (
-    <>
-      <ActivityStep
-        as="li"
-        marker={<TraceIconMark trace={trace} fallbackIcon={Icon} active={rowActive} />}
-        active={rowActive && trace.kind !== "done"}
+  if (trace.url && trace.host) {
+    return (
+      <WebActivityRow
+        title={trace.label}
+        href={trace.url}
+        host={trace.host}
+        displayUrl={trace.detail}
+        active={rowActive}
         tone={status === "error" ? "error" : status === "done" ? "success" : "active"}
-        label={[trace.label, trace.detail].filter(Boolean).join(" ")}
-        aside={status === "error" ? <AlertCircle className="h-3 w-3 text-destructive/75" aria-hidden /> : null}
-        title={state?.error
-          ? safeActivityDetail(state.error)
-          : `${trace.label}${trace.detail ? ` ${trace.detail}` : ""}`}
       />
-      {evidence.length ? (
-        <li className="ml-[1.625rem] mt-1 list-none">
-          <ActivityEvidencePreview evidence={evidence} />
-        </li>
-      ) : null}
-    </>
-  );
-}
-
-function ActivityEvidenceResult({ evidence }: { evidence: ActivityEvidence[] }) {
-  return (
-    <div className="ml-[1.625rem] mt-1">
-      <ActivityEvidencePreview evidence={evidence} />
-    </div>
-  );
-}
-
-function toolEvidenceByTraceLine(message: UIMessage): Map<string, ActivityEvidence[]> {
-  const map = new Map<string, ActivityEvidence[]>();
-  for (const event of message.toolEvents ?? []) {
-    const evidence = activityEvidenceFromToolEvent(event);
-    if (!evidence.length) continue;
-    const line = formatToolCallTrace(event);
-    if (!line) continue;
-    const key = canonicalToolTrace(line);
-    const existing = map.get(key) ?? [];
-    map.set(key, [...existing, ...evidence]);
+    );
   }
-  return map;
+  return (
+    <ActivityStep
+      marker={<TraceIconMark trace={trace} fallbackIcon={Icon} active={rowActive} />}
+      active={rowActive && trace.kind !== "done"}
+      tone={status === "error" ? "error" : status === "done" ? "success" : "active"}
+      label={[trace.label, trace.detail].filter(Boolean).join(" ")}
+    />
+  );
 }
 
 interface GenericToolState {
   status: GenericToolStatus;
   error?: string;
+  result?: unknown;
 }
 
 const GENERIC_TOOL_STATUS_RANK: Record<GenericToolStatus, number> = { running: 1, done: 2, error: 3 };
@@ -1022,7 +660,11 @@ function genericToolStateByTraceLine(message: UIMessage): Map<string, GenericToo
       : event.phase === "end"
         ? "done"
         : "running";
-    const next = { status, error: status === "error" ? toolProgressError(event.error) : undefined };
+    const next = {
+      status,
+      error: status === "error" ? toolProgressError(event.error) : undefined,
+      result: event.result,
+    };
     const previous = map.get(key);
     if (!previous || GENERIC_TOOL_STATUS_RANK[next.status] >= GENERIC_TOOL_STATUS_RANK[previous.status]) {
       map.set(key, next);
@@ -1052,36 +694,6 @@ function TraceIconMark({
   fallbackIcon: LucideIcon;
   active: boolean;
 }) {
-  const faviconCandidates = useMemo(() => (trace.host ? faviconUrls(trace.host) : []), [trace.host]);
-  const {
-    logoUrl: faviconUrl,
-    onLogoError: onFaviconError,
-    onLogoLoad: onFaviconLoad,
-  } = useLogoFallback(faviconCandidates);
-
-  if (trace.url && trace.host && faviconUrl) {
-    return (
-      <span
-        data-testid={`activity-web-favicon-${trace.host}`}
-        className={cn(
-          "grid h-4 w-4 shrink-0 place-items-center overflow-hidden rounded-[4px] border border-border/45 bg-background shadow-[inset_0_0_0_1px_rgba(0,0,0,0.02)]",
-          active && "animate-pulse",
-        )}
-        aria-hidden
-      >
-        <img
-          src={faviconUrl}
-          alt=""
-          className="h-3.5 w-3.5 object-contain"
-          decoding="async"
-          loading="lazy"
-          onLoad={onFaviconLoad}
-          onError={onFaviconError}
-        />
-      </span>
-    );
-  }
-
   return (
     <FallbackIcon
       className={cn(
@@ -1364,68 +976,6 @@ function formatCliArgs(run: CliRunSummary): string {
   return args.join(" ");
 }
 
-function cliActivitySummaryKey(status: CliRunStatus | undefined, active: boolean): string {
-  if (status === "error") return "message.cliActivityFailedOne";
-  return active && status === "running" ? "message.cliActivityRunningOne" : "message.cliActivityRanOne";
-}
-
-function cliActivitySummaryDefault(status: CliRunStatus | undefined, active: boolean): string {
-  if (status === "error") return "{{name}} failed";
-  return `${active && status === "running" ? "Using" : "Used"} {{name}}`;
-}
-
-function cliActivityManySummaryKey(runs: CliRunSummary[], active: boolean): string {
-  if (runs.some((run) => run.status === "error")) return "message.cliActivityFailedMany";
-  return active && runs.some((run) => run.status === "running")
-    ? "message.cliActivityRunningMany"
-    : "message.cliActivityRanMany";
-}
-
-function cliActivityManySummaryDefault(runs: CliRunSummary[], active: boolean): string {
-  if (runs.some((run) => run.status === "error")) return "{{count}} CLI apps failed";
-  return `${active && runs.some((run) => run.status === "running") ? "Using" : "Used"} {{count}} CLI apps`;
-}
-
-function mcpActivitySummaryKey(status: McpRunStatus | undefined, active: boolean): string {
-  if (status === "error") return "message.mcpActivityFailedOne";
-  return active && status === "running" ? "message.mcpActivityRunningOne" : "message.mcpActivityRanOne";
-}
-
-function mcpActivitySummaryDefault(status: McpRunStatus | undefined, active: boolean): string {
-  if (status === "error") return "Failed {{name}}";
-  return `${active && status === "running" ? "Using" : "Used"} {{name}}`;
-}
-
-function mcpActivityManySummaryKey(runs: McpRunSummary[], active: boolean): string {
-  if (runs.some((run) => run.status === "error")) return "message.mcpActivityFailedMany";
-  return active && runs.some((run) => run.status === "running")
-    ? "message.mcpActivityRunningMany"
-    : "message.mcpActivityRanMany";
-}
-
-function mcpActivityManySummaryDefault(runs: McpRunSummary[], active: boolean): string {
-  if (runs.some((run) => run.status === "error")) return "{{count}} MCP calls failed";
-  return `${active && runs.some((run) => run.status === "running") ? "Using" : "Used"} {{count}} MCP tools`;
-}
-
-function fileActivityVerb(editing: boolean, failed: boolean, deleted: boolean): string {
-  if (failed) return "Failed";
-  if (deleted) return editing ? "Deleting" : "Deleted";
-  return editing ? "Editing" : "Edited";
-}
-
-function fileActivitySummaryKey(editing: boolean, failed: boolean, deleted: boolean): string {
-  if (failed) return "message.fileActivityFailedOne";
-  if (deleted) return editing ? "message.fileActivityDeletingOne" : "message.fileActivityDeletedOne";
-  return editing ? "message.fileActivityEditingOne" : "message.fileActivityEditedOne";
-}
-
-function fileActivityManySummaryKey(editing: boolean, failed: boolean, deleted: boolean): string {
-  if (failed) return "message.fileActivityFailedMany";
-  if (deleted) return editing ? "message.fileActivityDeletingMany" : "message.fileActivityDeletedMany";
-  return editing ? "message.fileActivityEditingMany" : "message.fileActivityEditedMany";
-}
-
 function fileEditCallKey(edit: UIFileEdit): string {
   if (edit.call_id && edit.path) return `${edit.call_id}|${edit.tool}|${edit.path}`;
   if (edit.call_id) return `${edit.call_id}|${edit.tool}`;
@@ -1466,7 +1016,6 @@ function summarizeFileEdits(edits: UIFileEdit[], active: boolean): FileEditSumma
         ? "error"
         : "done";
     const binary = !!edit.binary;
-    const diff = hasRenderableFileDiff(edit.diff) ? edit.diff : undefined;
     return [{
       key: fileEditCallKey(edit),
       path: edit.path || "",
@@ -1479,7 +1028,6 @@ function summarizeFileEdits(edits: UIFileEdit[], active: boolean): FileEditSumma
       operation: edit.operation,
       pending: !!edit.pending && !edit.path,
       error: edit.error,
-      diff,
     }];
   });
 }
@@ -1495,7 +1043,7 @@ function CliRunGroup({
 }) {
   if (runs.length === 0) return null;
   return (
-    <ul className="space-y-0.5" data-testid="activity-cli-runs">
+    <>
       {runs.map((run) => (
         <CliRunRow
           key={run.key}
@@ -1504,13 +1052,12 @@ function CliRunGroup({
           app={cliAppsByName.get(run.name.toLowerCase())}
         />
       ))}
-    </ul>
+    </>
   );
 }
 
 function CliRunRow({ run, active, app }: { run: CliRunSummary; active: boolean; app?: CliAppInfo }) {
   const args = compactActivityPath(redactShellCommand(formatCliArgs(run)));
-  const error = run.error ? safeActivityDetail(run.error) : "";
   const failed = run.status === "error";
   const rowActive = active && run.status === "running";
   const color = failed ? "#DC2626" : app?.brand_color || "#0891B2";
@@ -1522,12 +1069,9 @@ function CliRunRow({ run, active, app }: { run: CliRunSummary; active: boolean; 
 
   return (
     <ActivityStep
-      as="li"
       active={rowActive}
       tone={failed ? "error" : rowActive ? "active" : run.status === "done" ? "success" : "neutral"}
-      title={`${label}${error ? ` · ${error}` : ""}`}
       label={label}
-      aside={failed ? <AlertCircle className="h-3 w-3 text-destructive/75" aria-hidden /> : null}
       marker={(
         <span
           data-testid={`activity-cli-logo-${run.name.toLowerCase()}`}
@@ -1574,7 +1118,7 @@ function McpRunGroup({
 }) {
   if (runs.length === 0) return null;
   return (
-    <ul className="space-y-0.5" data-testid="activity-mcp-runs">
+    <>
       {runs.map((run) => (
         <McpRunRow
           key={run.key}
@@ -1583,7 +1127,7 @@ function McpRunGroup({
           preset={mcpPresetsByName.get(run.presetName.toLowerCase())}
         />
       ))}
-    </ul>
+    </>
   );
 }
 
@@ -1599,17 +1143,13 @@ function McpRunRow({ run, active, preset }: { run: McpRunSummary; active: boolea
     run.args,
     failed ? "error" : rowActive ? "running" : "done",
   );
-  const error = run.error ? safeActivityDetail(run.error) : "";
   const label = `${activity.action}${activity.target ? ` ${activity.target}` : ""} · ${displayName}`;
 
   return (
     <ActivityStep
-      as="li"
       active={rowActive}
       tone={failed ? "error" : rowActive ? "active" : run.status === "done" ? "success" : "neutral"}
-      title={`${label}${error ? ` · ${error}` : ""}`}
       label={label}
-      aside={failed ? <AlertCircle className="h-3 w-3 text-destructive/75" aria-hidden /> : null}
       marker={(
         <span
           data-testid={`activity-mcp-logo-${run.presetName.toLowerCase()}`}

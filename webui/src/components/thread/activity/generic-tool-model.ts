@@ -1,5 +1,3 @@
-import type { ActivityEvidence } from "@/lib/activity-timeline";
-
 import { compactActivityPath, redactActivityText } from "./activity-text";
 
 export type GenericToolStatus = "running" | "done" | "error";
@@ -36,7 +34,6 @@ export interface GenericToolRunItem {
   trace: GenericToolTrace;
   status: GenericToolStatus;
   error?: string;
-  evidence?: ActivityEvidence[];
 }
 
 export interface GenericToolPresentation {
@@ -297,7 +294,7 @@ function activityDetail(items: GenericToolRunItem[], family: ToolFamily, name: s
       return compactIdentifier(fieldValue(trace, "session_id"));
     case "screenshot":
     case "capture_screenshot":
-      return compactDetail(fieldValue(trace, "path") || fieldValue(trace, "file_path"));
+      return "";
     default:
       return "";
   }

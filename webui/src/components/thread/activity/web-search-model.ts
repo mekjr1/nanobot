@@ -91,7 +91,7 @@ export function presentWebSearchAction(
 ): string {
   const presentation = presentWebSearchQuery(query);
   const verb = status === "error"
-    ? "Search failed"
+    ? "Could not search"
     : status === "running"
       ? "Searching"
       : "Searched";

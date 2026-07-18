@@ -28,7 +28,6 @@ export function ReasoningRow({
       tone={streaming ? "active" : "success"}
       label={preview}
       labelClassName="italic text-muted-foreground/78"
-      title={preview}
       contentClassName="overflow-hidden"
       className={className}
     />

@@ -15,6 +15,7 @@ export interface TraceDescription {
 export function describeTraceLine(
   line: string,
   status: GenericToolStatus,
+  result?: unknown,
 ): TraceDescription {
   const trimmed = line.trim();
   const functionMatch = /^([a-zA-Z0-9_.-]+)\((.*)\)$/.exec(trimmed);
@@ -35,9 +36,10 @@ export function describeTraceLine(
   }
   if (/fetch|read|open/i.test(name) || plainWebReadTrace) {
     const rawTarget = traceFieldFromArgs(args, ["path", "file_path", "url"]) || args || trimmed;
+    const pageTitle = parsedUrl ? webPageTitle(result) : "";
     return {
       kind: "tool",
-      label: statusCopy(status, "Reading", "Read", "Could not read"),
+      label: pageTitle || statusCopy(status, "Reading", "Read", "Could not read"),
       detail: webDetail || (/^https?:\/\//i.test(rawTarget.trim())
         ? "Private address"
         : safeActivityDetail(rawTarget)),
@@ -73,6 +75,16 @@ export function describeTraceLine(
     label: statusCopy(status, "Working", "Completed step", "Step failed"),
     detail: safeActivityDetail(trimmed),
   };
+}
+
+function webPageTitle(result: unknown): string {
+  if (result && typeof result === "object" && !Array.isArray(result)) {
+    const title = (result as Record<string, unknown>).title;
+    if (typeof title === "string") return safeActivityDetail(title);
+  }
+  if (typeof result !== "string") return "";
+  const heading = result.match(/^#\s+(.+)$/m)?.[1]?.trim();
+  return heading ? safeActivityDetail(heading) : "";
 }
 
 function describeShellTrace(

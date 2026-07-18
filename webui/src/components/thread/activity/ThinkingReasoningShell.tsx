@@ -8,9 +8,7 @@ import styles from "./ThinkingReasoningShell.module.css";
 interface ThinkingReasoningShellProps {
   active: boolean;
   expanded: boolean;
-  label: ReactNode;
-  accessory?: ReactNode;
-  summary: string;
+  label: string;
   children: ReactNode;
   viewportRef: Ref<HTMLDivElement>;
   contentRef: Ref<HTMLDivElement>;
@@ -26,8 +24,6 @@ export function ThinkingReasoningShell({
   active,
   expanded,
   label,
-  accessory,
-  summary,
   children,
   viewportRef,
   contentRef,
@@ -41,11 +37,10 @@ export function ThinkingReasoningShell({
         className={styles.header}
         onClick={onToggle}
         aria-expanded={expanded}
-        aria-label={summary}
+        aria-label={label}
         aria-live={active ? "polite" : undefined}
       >
         <span className={cn(styles.label, active && styles.shimmer)}>{label}</span>
-        {accessory ? <span className={styles.accessory}>{accessory}</span> : null}
         <ChevronDown
           className={cn(styles.chevron, expanded && styles.chevronExpanded)}
           strokeWidth={1.8}
