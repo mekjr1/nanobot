@@ -2,18 +2,18 @@ import { AlertCircle, Globe2, Search } from "lucide-react";
 import { useMemo } from "react";
 
 import { ActivityStep } from "@/components/thread/activity/ActivityStep";
-import type { WebSearchRunModel, WebSearchSource } from "@/components/thread/activity/web-search-model";
+import {
+  presentWebSearchAction,
+  type WebSearchRunModel,
+  type WebSearchSource,
+} from "@/components/thread/activity/web-search-model";
 import { useLogoFallback } from "@/hooks/useLogoFallback";
 import { faviconUrls } from "@/lib/provider-brand";
 
 export function WebSearchRun({ run, turnActive }: { run: WebSearchRunModel; turnActive: boolean }) {
   const active = run.status === "running" && turnActive;
   const status = run.status === "running" && !turnActive ? "done" : run.status;
-  const label = status === "error"
-    ? "Web search failed"
-    : status === "running"
-      ? "Searching the web"
-      : "Searched the web";
+  const label = presentWebSearchAction(run.query, status);
 
   return (
     <ul className="space-y-1" data-testid="activity-web-search-run">
@@ -23,15 +23,12 @@ export function WebSearchRun({ run, turnActive }: { run: WebSearchRunModel; turn
         active={active}
         tone={status === "error" ? "error" : status === "done" ? "success" : "active"}
         label={label}
-        detail={run.query}
         aside={run.sources.length ? (
           <span className="text-[11px] text-muted-foreground/58">
             {run.sources.length} {run.sources.length === 1 ? "source" : "sources"}
           </span>
-        ) : status === "error" ? (
-          <span className="text-[11px] text-destructive/68">Needs attention</span>
         ) : null}
-        title={status === "error" && run.error ? run.error : `${label} ${run.query}`}
+        title={status === "error" && run.error ? run.error : label}
       />
       {run.sources.map((source) => (
         <WebSearchSourceRow key={source.href} source={source} />

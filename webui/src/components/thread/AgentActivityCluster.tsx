@@ -17,6 +17,7 @@ import { FileReferenceChip } from "@/components/FileReferenceChip";
 import { StreamingLabelSheen } from "@/components/MessageBubble";
 import { ActivityEvidencePreview } from "@/components/thread/activity/ActivityEvidencePreview";
 import { ActivityStep } from "@/components/thread/activity/ActivityStep";
+import { coalesceActivityMessages } from "@/components/thread/activity/activity-message-model";
 import {
   compactActivityPath,
   redactShellCommand,
@@ -52,7 +53,7 @@ import { useLogoFallback } from "@/hooks/useLogoFallback";
 import { hasRenderableFileDiff } from "@/lib/file-diff";
 import type { FileEditDisplayMode } from "@/lib/local-preferences";
 import { faviconUrls, logoFallbackUrls } from "@/lib/provider-brand";
-import { formatToolCallTrace } from "@/lib/tool-traces";
+import { canonicalToolTrace, formatToolCallTrace } from "@/lib/tool-traces";
 import { cn } from "@/lib/utils";
 import type { CliAppInfo, McpPresetInfo, ToolProgressEvent, UIFileEdit, UIMessage } from "@/lib/types";
 
@@ -214,12 +215,13 @@ export function AgentActivityCluster({
 }: AgentActivityClusterProps) {
   const { t } = useTranslation();
   const fileEditDisplayMode = useFileEditDisplayMode();
+  const activityMessages = useMemo(() => coalesceActivityMessages(messages), [messages]);
   const fileEdits = useMemo(
-    () => summarizeFileEdits(collectFileEdits(messages), isTurnStreaming),
-    [messages, isTurnStreaming],
+    () => summarizeFileEdits(collectFileEdits(activityMessages), isTurnStreaming),
+    [activityMessages, isTurnStreaming],
   );
-  const cliRuns = useMemo(() => collectCliRuns(messages), [messages]);
-  const mcpRuns = useMemo(() => collectMcpRuns(messages), [messages]);
+  const cliRuns = useMemo(() => collectCliRuns(activityMessages), [activityMessages]);
+  const mcpRuns = useMemo(() => collectMcpRuns(activityMessages), [activityMessages]);
   const cliAppsByName = useMemo(
     () => new Map(cliApps.map((app) => [app.name.toLowerCase(), app])),
     [cliApps],
@@ -246,7 +248,7 @@ export function AgentActivityCluster({
     primaryCliStatus,
     primaryMcpDisplayName,
     primaryMcpStatus,
-  } = countActivity(messages, fileEdits, cliRuns, mcpRuns);
+  } = countActivity(activityMessages, fileEdits, cliRuns, mcpRuns);
   const hasPendingFileEdit = fileEdits.some((edit) => edit.pending);
 
   const [userToggledOuter, setUserToggledOuter] = useState(false);
@@ -268,10 +270,10 @@ export function AgentActivityCluster({
   const singleFilePath = fileCount === 1 ? primaryFilePath : undefined;
   const singleFileTooltipPath = fileCount === 1 ? primaryFileTooltipPath : undefined;
   const hasVisibleActivity = reasoningSteps > 0 || toolCalls > 0 || cliCount > 0 || mcpCount > 0 || fileCount > 0;
-  const hasOnlyFileActivity = fileCount > 0 && messages.every(messageHasOnlyFileActivity);
+  const hasOnlyFileActivity = fileCount > 0 && activityMessages.every(messageHasOnlyFileActivity);
   const hasNonReasoningActivity = toolCalls > 0 || cliCount > 0 || mcpCount > 0 || fileCount > 0;
   const durationMs = activityDurationMs(
-    messages,
+    activityMessages,
     isTurnStreaming,
     now,
     turnLatencyMs,
@@ -405,7 +407,7 @@ export function AgentActivityCluster({
   useLayoutEffect(() => {
     if (!outerExpanded || !autoFollowActivityRef.current) return;
     scheduleActivityScrollToBottom();
-  }, [outerExpanded, messages, isTurnStreaming, scheduleActivityScrollToBottom]);
+  }, [outerExpanded, activityMessages, isTurnStreaming, scheduleActivityScrollToBottom]);
 
   useEffect(() => {
     if (!outerExpanded) {
@@ -510,7 +512,7 @@ export function AgentActivityCluster({
         onScroll={onActivityScroll}
       >
         <ActivityMessageTimeline
-          messages={messages}
+          messages={activityMessages}
           active={isTurnStreaming}
           cliAppsByName={cliAppsByName}
           mcpPresetsByName={mcpPresetsByName}
@@ -729,13 +731,14 @@ function ActivityTraceList({
   lines.forEach((line, index) => {
     const trace = parseGenericToolTrace(line);
     if (trace) {
-      const explicitState = stateByLine?.get(line);
+      const key = canonicalToolTrace(line);
+      const explicitState = stateByLine?.get(key);
       const fallbackStatus: GenericToolStatus = active && index === lines.length - 1 ? "running" : "done";
       const item: GenericToolRunItem = {
         trace,
         status: explicitState?.status === "running" && !active ? "done" : explicitState?.status ?? fallbackStatus,
         error: explicitState?.error,
-        evidence: evidenceByLine?.get(line) ?? [],
+        evidence: evidenceByLine?.get(key) ?? [],
       };
       const previous = genericItems[genericItems.length - 1];
       if (previous && !canGroupGenericToolRuns(previous, item)) flushGenericItems(String(index));
@@ -749,8 +752,8 @@ function ActivityTraceList({
         key={`${line}-${index}`}
         line={line}
         active={active && index === lines.length - 1}
-        state={stateByLine?.get(line)}
-        evidence={evidenceByLine?.get(line) ?? []}
+        state={stateByLine?.get(canonicalToolTrace(line))}
+        evidence={evidenceByLine?.get(canonicalToolTrace(line)) ?? []}
       />,
     );
   });
@@ -800,7 +803,8 @@ function ActivityTraceTimeline({
   };
 
   lines.forEach((line, index) => {
-    const webSearchRun = webSearchRunsByLine.get(line);
+    const traceKey = canonicalToolTrace(line);
+    const webSearchRun = webSearchRunsByLine.get(traceKey);
     if (webSearchRun) {
       flushNormalLines(String(index));
       renderedRunKeys.add(webSearchRun.key);
@@ -811,7 +815,7 @@ function ActivityTraceTimeline({
           turnActive={active}
         />,
       );
-      const evidence = evidenceByLine.get(line) ?? [];
+      const evidence = evidenceByLine.get(traceKey) ?? [];
       if (evidence.length) {
         items.push(
           <ActivityEvidenceResult
@@ -823,7 +827,7 @@ function ActivityTraceTimeline({
       return;
     }
 
-    const cliRun = cliRunsByLine.get(line) ?? parseCliRunTrace(line);
+    const cliRun = cliRunsByLine.get(traceKey) ?? parseCliRunTrace(line);
     if (cliRun) {
       flushNormalLines(String(index));
       renderedRunKeys.add(cliRun.key);
@@ -835,7 +839,7 @@ function ActivityTraceTimeline({
           cliAppsByName={cliAppsByName}
         />,
       );
-      const evidence = evidenceByLine.get(line) ?? [];
+      const evidence = evidenceByLine.get(traceKey) ?? [];
       if (evidence.length) {
         items.push(
           <ActivityEvidenceResult
@@ -847,7 +851,7 @@ function ActivityTraceTimeline({
       return;
     }
 
-    const mcpRun = mcpRunsByLine.get(line) ?? parseMcpRunTrace(line);
+    const mcpRun = mcpRunsByLine.get(traceKey) ?? parseMcpRunTrace(line);
     if (mcpRun) {
       flushNormalLines(String(index));
       renderedRunKeys.add(mcpRun.key);
@@ -859,7 +863,7 @@ function ActivityTraceTimeline({
           mcpPresetsByName={mcpPresetsByName}
         />,
       );
-      const evidence = evidenceByLine.get(line) ?? [];
+      const evidence = evidenceByLine.get(traceKey) ?? [];
       if (evidence.length) {
         items.push(
           <ActivityEvidenceResult
@@ -994,8 +998,9 @@ function toolEvidenceByTraceLine(message: UIMessage): Map<string, ActivityEviden
     if (!evidence.length) continue;
     const line = formatToolCallTrace(event);
     if (!line) continue;
-    const existing = map.get(line) ?? [];
-    map.set(line, [...existing, ...evidence]);
+    const key = canonicalToolTrace(line);
+    const existing = map.get(key) ?? [];
+    map.set(key, [...existing, ...evidence]);
   }
   return map;
 }
@@ -1012,15 +1017,16 @@ function genericToolStateByTraceLine(message: UIMessage): Map<string, GenericToo
   for (const event of message.toolEvents ?? []) {
     const line = formatToolCallTrace(event);
     if (!line) continue;
+    const key = canonicalToolTrace(line);
     const status: GenericToolStatus = event.phase === "error"
       ? "error"
       : event.phase === "end"
         ? "done"
         : "running";
     const next = { status, error: status === "error" ? toolProgressError(event.error) : undefined };
-    const previous = map.get(line);
+    const previous = map.get(key);
     if (!previous || GENERIC_TOOL_STATUS_RANK[next.status] >= GENERIC_TOOL_STATUS_RANK[previous.status]) {
-      map.set(line, next);
+      map.set(key, next);
     }
   }
   return map;
@@ -1213,7 +1219,8 @@ function cliRunMapByTraceLine(message: UIMessage): Map<string, CliRunSummary> {
     if (!run) continue;
     const line = formatToolCallTrace(event);
     if (!line) continue;
-    runsByLine.set(line, mergeCliRun(runsByLine.get(line), run));
+    const key = canonicalToolTrace(line);
+    runsByLine.set(key, mergeCliRun(runsByLine.get(key), run));
   }
   return runsByLine;
 }
@@ -1315,7 +1322,8 @@ function mcpRunMapByTraceLine(message: UIMessage): Map<string, McpRunSummary> {
     if (!run) continue;
     const line = formatToolCallTrace(event);
     if (!line) continue;
-    runsByLine.set(line, mergeMcpRun(runsByLine.get(line), run));
+    const key = canonicalToolTrace(line);
+    runsByLine.set(key, mergeMcpRun(runsByLine.get(key), run));
   }
   return runsByLine;
 }

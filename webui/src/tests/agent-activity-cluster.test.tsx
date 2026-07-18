@@ -933,7 +933,7 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    const searchRow = screen.getByText("Searched").closest("li");
+    const searchRow = screen.getByText("Searched nanobot architecture").closest("li");
     const cliRow = screen.getByText("Blender").closest("li");
     const fetchRow = screen.getByText("Reading").closest("li");
 
@@ -979,8 +979,7 @@ describe("AgentActivityCluster", () => {
       />,
     );
 
-    expect(screen.getByText("Searched the web")).toBeInTheDocument();
-    expect(screen.getByText("agent frameworks")).toBeInTheDocument();
+    expect(screen.getByText("Searched agent frameworks")).toBeInTheDocument();
     expect(screen.getByText("2 sources")).toBeInTheDocument();
 
     const openAiLink = screen.getByText("OpenAI Agents SDK").closest("a");
@@ -1010,6 +1009,50 @@ describe("AgentActivityCluster", () => {
     expect(anthropicLink!.closest("li")).toContainElement(
       screen.getByText("anthropic.com/engineering/building-effective-agents"),
     );
+  });
+
+  it("renders persisted search progress as one human-readable action", () => {
+    const line = 'web_search({"query":"site:linkedin.com/company Evomap startup"})';
+    render(
+      <AgentActivityCluster
+        messages={[
+          {
+            id: "search-start",
+            role: "tool",
+            kind: "trace",
+            content: line,
+            traces: [line],
+            toolEvents: [{
+              phase: "start",
+              name: "web_search",
+              arguments: { query: "site:linkedin.com/company Evomap startup" },
+            }],
+            createdAt: 1,
+          },
+          {
+            id: "search-end",
+            role: "tool",
+            kind: "trace",
+            content: line,
+            traces: [line],
+            toolEvents: [{
+              phase: "error",
+              name: "web_search",
+              arguments: { query: "site:linkedin.com/company Evomap startup" },
+              error: "Search provider rate limited the request",
+            }],
+            createdAt: 2,
+          },
+        ]}
+        isTurnStreaming
+        hasBodyBelow={false}
+      />,
+    );
+
+    expect(screen.getAllByTestId("activity-step")).toHaveLength(1);
+    expect(screen.getByText("Search failed LinkedIn · Evomap startup")).toBeInTheDocument();
+    expect(screen.queryByText(/site:linkedin/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Web research")).not.toBeInTheDocument();
   });
 
   it("renders reasoning as a single flat activity row", () => {

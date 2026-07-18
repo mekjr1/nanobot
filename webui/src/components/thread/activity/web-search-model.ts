@@ -1,4 +1,4 @@
-import { formatToolCallTrace } from "@/lib/tool-traces";
+import { canonicalToolTrace, formatToolCallTrace } from "@/lib/tool-traces";
 import type { ToolProgressEvent } from "@/lib/types";
 
 import { safeActivityDetail } from "./activity-text";
@@ -21,6 +21,11 @@ export interface WebSearchRunModel {
   error?: string;
 }
 
+export interface WebSearchQueryPresentation {
+  query: string;
+  scope?: string;
+}
+
 const WEB_SEARCH_STATUS_RANK: Record<WebSearchStatus, number> = {
   running: 1,
   done: 2,
@@ -36,7 +41,8 @@ export function webSearchRunsByTraceLine(
     const run = webSearchRunFromEvent(event);
     const line = run ? formatToolCallTrace(event) : null;
     if (!run || !line) continue;
-    runs.set(line, mergeWebSearchRun(runs.get(line), run));
+    const key = canonicalToolTrace(line);
+    runs.set(key, mergeWebSearchRun(runs.get(key), run));
   }
   return runs;
 }
@@ -60,6 +66,37 @@ export function webSearchRunFromEvent(event: ToolProgressEvent): WebSearchRunMod
     sources: status === "done" ? webSearchSources(event.result) : [],
     error: status === "error" ? readableError(event.error) : undefined,
   };
+}
+
+export function presentWebSearchQuery(query: string): WebSearchQueryPresentation {
+  const scopes: string[] = [];
+  const cleanQuery = query
+    .replace(/(?:^|\s)site:([^\s]+)/gi, (_match, rawSite: string) => {
+      const scope = webSearchScope(rawSite);
+      if (scope && !scopes.includes(scope)) scopes.push(scope);
+      return " ";
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return {
+    query: cleanQuery || query.trim(),
+    ...(scopes.length === 1 ? { scope: scopes[0] } : {}),
+  };
+}
+
+export function presentWebSearchAction(
+  query: string,
+  status: WebSearchStatus,
+): string {
+  const presentation = presentWebSearchQuery(query);
+  const verb = status === "error"
+    ? "Search failed"
+    : status === "running"
+      ? "Searching"
+      : "Searched";
+  const target = [presentation.scope, presentation.query].filter(Boolean).join(" · ");
+  return target ? `${verb} ${target}` : verb;
 }
 
 export function mergeWebSearchRun(
@@ -177,6 +214,27 @@ function cleanTitle(value: string): string {
 function compactToolName(name: string): string {
   return name.toLowerCase().split(".").pop() || name.toLowerCase();
 }
+
+function webSearchScope(rawSite: string): string | undefined {
+  const candidate = rawSite.replace(/^https?:\/\//i, "").replace(/^www\./i, "");
+  let host = candidate.split("/")[0]?.toLowerCase();
+  if (!host) return undefined;
+  if (host.startsWith("www.")) host = host.slice(4);
+
+  const knownScope = WEB_SEARCH_SCOPE_NAMES[host];
+  return knownScope ?? displayWebHost(host);
+}
+
+const WEB_SEARCH_SCOPE_NAMES: Record<string, string> = {
+  "anthropic.com": "Anthropic",
+  "crunchbase.com": "Crunchbase",
+  "github.com": "GitHub",
+  "linkedin.com": "LinkedIn",
+  "openai.com": "OpenAI",
+  "reddit.com": "Reddit",
+  "x.com": "X",
+  "youtube.com": "YouTube",
+};
 
 function toolEventName(event: ToolProgressEvent): string {
   const functionName = (event as { function?: { name?: unknown } }).function?.name;

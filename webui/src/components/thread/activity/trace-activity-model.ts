@@ -1,5 +1,6 @@
 import type { GenericToolStatus } from "./generic-tool-model";
 import { safeActivityDetail, summarizeShellCommand } from "./activity-text";
+import { presentWebSearchAction } from "./web-search-model";
 import { displayWebHost, formatCompactWebUrl, parseSafeActivityHttpUrl } from "./web-url";
 
 export interface TraceDescription {
@@ -25,10 +26,11 @@ export function describeTraceLine(
     !!parsedUrl && /\b(fetch(?:ing|ed)?|read(?:ing)?|opened?|opening)\b/i.test(trimmed);
 
   if (/search/i.test(name)) {
+    const query = traceFieldFromArgs(args, ["query", "q", "text"]) || args || trimmed;
     return {
       kind: "search",
-      label: statusCopy(status, "Searching", "Searched", "Search failed"),
-      detail: safeActivityDetail(traceFieldFromArgs(args, ["query", "q", "text"]) || args || trimmed),
+      label: presentWebSearchAction(query, status),
+      detail: "",
     };
   }
   if (/fetch|read|open/i.test(name) || plainWebReadTrace) {

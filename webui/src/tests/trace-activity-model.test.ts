@@ -9,7 +9,7 @@ function describeTrace(line: string, status: GenericToolStatus = "done") {
 
 describe("trace activity semantics", () => {
   it.each([
-    ['web_search({"query":"nanobot latest release"})', "done", "Searched", "nanobot latest release"],
+    ['web_search({"query":"nanobot latest release"})', "done", "Searched nanobot latest release", ""],
     ['web_fetch({"url":"https://example.com/docs?token=private"})', "done", "Read", "example.com/docs"],
     ['read_file({"path":"/Users/alice/project/README.md"})', "done", "Read", "~/project/README.md"],
     ['exec({"command":"date +%Y-%m-%d"})', "done", "Checked current time", ""],
@@ -25,9 +25,9 @@ describe("trace activity semantics", () => {
   });
 
   it.each([
-    ["running", "Searching"],
-    ["done", "Searched"],
-    ["error", "Search failed"],
+    ["running", "Searching status test"],
+    ["done", "Searched status test"],
+    ["error", "Search failed status test"],
   ] as const)("uses status-aware search copy for %s", (status, label) => {
     expect(describeTrace('web_search({"query":"status test"})', status).label).toBe(label);
   });
