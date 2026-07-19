@@ -247,11 +247,11 @@ const remarkPlugins: NonNullable<StreamdownProps["remarkPlugins"]> = [
 const rehypePlugins: NonNullable<StreamdownProps["rehypePlugins"]> = [rehypeKatex];
 
 const STREAMING_ANIMATION = {
-  animation: "fadeIn",
-  duration: 140,
-  easing: "ease-out",
+  animation: "nanobot-reveal",
+  duration: 220,
+  easing: "cubic-bezier(0.16, 1, 0.3, 1)",
   sep: "word",
-  stagger: 8,
+  stagger: 6,
 } as const;
 
 const DIRECT_LINKS = { enabled: false } as const;

@@ -381,7 +381,12 @@ describe("MarkdownTextRenderer", () => {
     expect(container.firstElementChild).toHaveClass(
       "[&>*:last-child]:after:content-[var(--streamdown-caret)]",
     );
-    expect(container.querySelector("[data-sd-animate]")).toBeInTheDocument();
+    const animatedWord = container.querySelector<HTMLElement>("[data-sd-animate]");
+    expect(animatedWord).toBeInTheDocument();
+    expect(animatedWord?.style.getPropertyValue("--sd-animation")).toBe(
+      "sd-nanobot-reveal",
+    );
+    expect(animatedWord?.style.getPropertyValue("--sd-duration")).toBe("220ms");
   });
 
   it("repairs incomplete streaming markdown without exposing syntax fragments", () => {

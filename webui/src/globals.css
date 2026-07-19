@@ -245,6 +245,25 @@
     animation: streaming-caret-blink 1s step-end infinite;
   }
 
+  /* Newly streamed words settle from soft to crisp. Keep the distance tiny:
+     this should make provider deltas feel continuous, not look animated. */
+  @keyframes sd-nanobot-reveal {
+    0% {
+      opacity: 0.18;
+      filter: blur(1.2px);
+      transform: translateY(0.5px);
+    }
+    55% {
+      opacity: 0.78;
+      filter: blur(0.25px);
+    }
+    100% {
+      opacity: 1;
+      filter: blur(0);
+      transform: translateY(0);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     [data-sd-animate] {
       animation: none !important;
