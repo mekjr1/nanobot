@@ -6,6 +6,14 @@ export function webuiManualChunk(id: string): string | undefined {
   if (id.includes("node_modules/refractor/lang/")) {
     return;
   }
+  // Streamdown lazy-loads diagrams and highlighted code. Keep those modules
+  // outside the core markdown chunk so ordinary replies do not download them.
+  if (
+    id.includes("node_modules/streamdown/dist/mermaid-")
+    || id.includes("node_modules/streamdown/dist/highlighted-body-")
+  ) {
+    return;
+  }
   // Refractor reaches this HAST helper through hastscript. Keeping it with
   // Refractor prevents syntax-highlight <-> markdown-vendor circular chunks.
   if (
@@ -16,7 +24,8 @@ export function webuiManualChunk(id: string): string | undefined {
     return "syntax-highlight";
   }
   if (
-    id.includes("node_modules/react-markdown")
+    id.includes("node_modules/streamdown")
+    || id.includes("node_modules/remend")
     || id.includes("node_modules/remark-")
     || id.includes("node_modules/rehype-")
     || id.includes("node_modules/unified")

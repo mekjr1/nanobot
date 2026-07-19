@@ -26,58 +26,28 @@ vi.mock("@/components/MarkdownTextRenderer", () => ({
 }));
 
 describe("MarkdownText", () => {
-  it("throttles streaming markdown commits and flushes before final highlighting", async () => {
+  it("forwards every provider update without an extra UI timer", async () => {
     rendererSpy.mockClear();
-    vi.useFakeTimers();
-    try {
-      const { rerender } = render(
-        <MarkdownText streaming>hello</MarkdownText>,
-      );
+    const { rerender } = render(
+      <MarkdownText streaming>hello</MarkdownText>,
+    );
 
-      await act(async () => {
-        await Promise.resolve();
-        await Promise.resolve();
-      });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
-      expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello");
-      expect(screen.getByTestId("markdown-renderer")).toHaveAttribute(
-        "data-highlight-code",
-        "true",
-      );
-      expect(rendererSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello");
 
-      rerender(<MarkdownText streaming>hello world</MarkdownText>);
-      expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello");
-      expect(rendererSpy).toHaveBeenCalledTimes(1);
+    rerender(<MarkdownText streaming>hello world</MarkdownText>);
+    expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello world");
 
-      act(() => {
-        vi.advanceTimersByTime(79);
-      });
-      expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello");
-      expect(rendererSpy).toHaveBeenCalledTimes(1);
-
-      act(() => {
-        vi.advanceTimersByTime(1);
-      });
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello world");
-      expect(rendererSpy).toHaveBeenCalledTimes(2);
-
-      rerender(<MarkdownText streaming>hello world!!!</MarkdownText>);
-      expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello world");
-
-      rerender(<MarkdownText>hello world!!!</MarkdownText>);
-      expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello world!!!");
-      expect(screen.getByTestId("markdown-renderer")).toHaveAttribute(
-        "data-highlight-code",
-        "true",
-      );
-    } finally {
-      vi.useRealTimers();
-    }
+    rerender(<MarkdownText>hello world!!!</MarkdownText>);
+    expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello world!!!");
+    expect(screen.getByTestId("markdown-renderer")).toHaveAttribute(
+      "data-highlight-code",
+      "true",
+    );
   });
 
   it("keeps very large streaming snippets plain until the final render", async () => {

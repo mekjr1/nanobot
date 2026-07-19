@@ -369,12 +369,61 @@ describe("MarkdownTextRenderer", () => {
     expect(screen.getByRole("table")).toHaveTextContent("nanobot");
   });
 
-  it("marks live markdown for the provider-backed streaming caret", () => {
+  it("uses Streamdown's caret and subtle animation while content is streaming", () => {
     const { container } = render(
       <MarkdownTextRenderer streaming>Still writing</MarkdownTextRenderer>,
     );
 
-    expect(container.firstElementChild).toHaveClass("markdown-content-streaming");
+    expect(container.firstElementChild).toHaveClass(
+      "[&>*:last-child]:after:content-[var(--streamdown-caret)]",
+    );
+    expect(container.querySelector("[data-sd-animate]")).toBeInTheDocument();
+  });
+
+  it("repairs incomplete streaming markdown without exposing syntax fragments", () => {
+    const { container, rerender } = render(
+      <MarkdownTextRenderer streaming>{"**partial answer"}</MarkdownTextRenderer>,
+    );
+
+    expect(container).toHaveTextContent("partial answer");
+    expect(container).not.toHaveTextContent("**partial answer");
+
+    rerender(
+      <MarkdownTextRenderer streaming>
+        {"[OpenAI](https://openai.com"}
+      </MarkdownTextRenderer>,
+    );
+    expect(screen.queryByRole("link", { name: "OpenAI" })).not.toBeInTheDocument();
+    expect(screen.getByText("OpenAI")).toBeInTheDocument();
+
+    rerender(
+      <MarkdownTextRenderer streaming>
+        {"[OpenAI](https://openai.com)"}
+      </MarkdownTextRenderer>,
+    );
+    expect(screen.getByRole("link", { name: "OpenAI" })).toHaveAttribute(
+      "href",
+      "https://openai.com",
+    );
+
+    rerender(
+      <MarkdownTextRenderer streaming highlightCode={false}>
+        {"```ts\nconst value = 1;"}
+      </MarkdownTextRenderer>,
+    );
+    expect(screen.getByText("const value = 1;")).toBeInTheDocument();
+  });
+
+  it("preserves semantic emphasis without leaking parser metadata into the DOM", () => {
+    render(
+      <MarkdownTextRenderer>
+        {"**Important** and *careful* with [links](https://example.com)."}
+      </MarkdownTextRenderer>,
+    );
+
+    expect(screen.getByText("Important").tagName).toBe("STRONG");
+    expect(screen.getByText("careful").tagName).toBe("EM");
+    expect(screen.getByRole("link", { name: "links" })).not.toHaveAttribute("node");
   });
 
   it("adds line numbers to multiline fenced code without changing inline code", () => {

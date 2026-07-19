@@ -6,14 +6,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { Components, Options as ReactMarkdownOptions } from "react-markdown";
-import ReactMarkdown from "react-markdown";
 import { useTranslation } from "react-i18next";
 import rehypeKatex from "rehype-katex";
 import { Check, ChevronDown, Globe2, ListTodo } from "lucide-react";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { Streamdown, type Components, type StreamdownProps } from "streamdown";
 
 import { AttachmentTile } from "@/components/AttachmentTile";
 import { CodeBlock } from "@/components/CodeBlock";
@@ -33,6 +32,7 @@ import { remarkTexMath } from "@/lib/remark-tex-math";
 import { cn } from "@/lib/utils";
 
 import "katex/dist/katex.min.css";
+import "streamdown/styles.css";
 
 interface MarkdownTextRendererProps {
   children: string;
@@ -237,14 +237,24 @@ function remarkSafeHtmlSubset() {
   };
 }
 
-const remarkPlugins: NonNullable<ReactMarkdownOptions["remarkPlugins"]> = [
+const remarkPlugins: NonNullable<StreamdownProps["remarkPlugins"]> = [
   remarkBreaks,
   remarkGfm,
   [remarkMath, { singleDollarTextMath: false }],
   remarkTexMath,
   remarkSafeHtmlSubset,
 ];
-const rehypePlugins: NonNullable<ReactMarkdownOptions["rehypePlugins"]> = [rehypeKatex];
+const rehypePlugins: NonNullable<StreamdownProps["rehypePlugins"]> = [rehypeKatex];
+
+const STREAMING_ANIMATION = {
+  animation: "fadeIn",
+  duration: 140,
+  easing: "ease-out",
+  sep: "word",
+  stagger: 8,
+} as const;
+
+const DIRECT_LINKS = { enabled: false } as const;
 
 function nodeText(value: ReactNode): string {
   return Children.toArray(value)
@@ -511,7 +521,8 @@ export default function MarkdownTextRenderer({
 }: MarkdownTextRendererProps) {
   const components = useMemo<Components>(
     () => ({
-      code({ className: cls, children: kids, ...props }) {
+      code({ className: cls, children: kids, node: _node, ...props }) {
+        void _node;
         const match = /language-(\w+)/.exec(cls || "");
         if (match) {
           const code = String(kids).replace(/\n$/, "");
@@ -593,7 +604,11 @@ export default function MarkdownTextRenderer({
           </pre>
         );
       },
-      a({ href, children: markdownChildren, ...props }) {
+      a({ href, children: markdownChildren, node: _node, ...props }) {
+        void _node;
+        if (href === "streamdown:incomplete-link") {
+          return <>{markdownChildren}</>;
+        }
         const filePath = fileReferenceFromLink(href);
         if (filePath) {
           const label = nodeText(markdownChildren).trim();
@@ -621,7 +636,20 @@ export default function MarkdownTextRenderer({
           </a>
         );
       },
-      table({ children: tableChildren, ...props }) {
+      strong({ children: markdownChildren, node: _node, ...props }) {
+        void _node;
+        return <strong {...props}>{markdownChildren}</strong>;
+      },
+      em({ children: markdownChildren, node: _node, ...props }) {
+        void _node;
+        return <em {...props}>{markdownChildren}</em>;
+      },
+      del({ children: markdownChildren, node: _node, ...props }) {
+        void _node;
+        return <del {...props}>{markdownChildren}</del>;
+      },
+      table({ children: tableChildren, node: _node, ...props }) {
+        void _node;
         return (
           <div
             data-testid="markdown-data-table"
@@ -649,7 +677,13 @@ export default function MarkdownTextRenderer({
           </div>
         );
       },
-      ul({ children: markdownChildren, className: listClassName, ...props }) {
+      ul({
+        children: markdownChildren,
+        className: listClassName,
+        node: _node,
+        ...props
+      }) {
+        void _node;
         if (listClassName?.includes("contains-task-list")) {
           return (
             <MarkdownTaskList className={listClassName}>
@@ -752,10 +786,18 @@ export default function MarkdownTextRenderer({
   );
 
   return (
-    <div
+    <Streamdown
+      mode={streaming ? "streaming" : "static"}
+      parseIncompleteMarkdown
+      isAnimating={streaming}
+      animated={streaming ? STREAMING_ANIMATION : false}
+      caret={streaming ? "block" : undefined}
+      linkSafety={DIRECT_LINKS}
+      remarkPlugins={remarkPlugins}
+      rehypePlugins={rehypePlugins}
+      components={components}
       className={cn(
-        "markdown-content prose max-w-none dark:prose-invert",
-        streaming && "markdown-content-streaming",
+        "markdown-content prose max-w-none space-y-0 dark:prose-invert",
         "prose-headings:mt-4 prose-headings:mb-2 prose-headings:font-semibold prose-headings:tracking-tight",
         "prose-h1:text-lg prose-h2:text-base prose-h3:text-sm prose-h4:text-[13px]",
         "prose-p:my-2",
@@ -769,15 +811,8 @@ export default function MarkdownTextRenderer({
         "prose-table:my-3 prose-th:text-left prose-th:font-medium",
         className,
       )}
-      style={{ lineHeight: "var(--cjk-line-height)" }}
     >
-      <ReactMarkdown
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
-        components={components}
-      >
-        {children}
-      </ReactMarkdown>
-    </div>
+      {children}
+    </Streamdown>
   );
 }
