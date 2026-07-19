@@ -5,6 +5,20 @@ nanobot Python distribution (`pip install nanobot-ai`).
 
 ---
 
+## Simple Icons — app brand icons (CC0 1.0)
+
+- **Source**: https://github.com/simple-icons/simple-icons
+- **Version**: 16.27.0
+- **Bundled**: `nanobot/web/dist/assets/app-brand-icons-*.svg`
+
+The bundled SVG paths are used only to identify third-party apps. Product
+names and marks remain the property of their respective owners.
+
+Simple Icons is dedicated to the public domain under CC0 1.0:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+---
+
 ## Tabler Icons — interface icons (MIT)
 
 - **Source**: https://github.com/tabler/tabler-icons

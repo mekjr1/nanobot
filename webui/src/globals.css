@@ -634,6 +634,11 @@
       content-visibility: auto;
       contain-intrinsic-size: auto 12rem;
     }
+
+    .apps-catalog-row {
+      content-visibility: auto;
+      contain-intrinsic-size: auto 4.25rem;
+    }
   }
 
   .thread-prompt-rail {
