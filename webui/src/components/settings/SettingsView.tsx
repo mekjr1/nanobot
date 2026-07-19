@@ -63,10 +63,6 @@ import { useTranslation } from "react-i18next";
 
 import { channelUiPresentation } from "@/channel-plugins/registry";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import {
-  hasLocalAppBrandIcon,
-  LocalAppBrandIcon,
-} from "@/components/apps/LocalAppBrandIcon";
 import { SkillsCatalogSettings } from "@/components/settings/SkillsCatalogSettings";
 import { TokenUsageHeatmap } from "@/components/settings/TokenUsageHeatmap";
 import { ToggleButton } from "@/components/settings/ToggleButton";
@@ -5852,7 +5848,7 @@ function CliAppsCatalogRow({
   const description = app.description || app.requires || app.entry_point || app.name;
 
   return (
-    <article className="apps-catalog-row group flex min-w-0 items-center gap-3 rounded-[14px] px-3 py-3 transition-colors hover:bg-muted/45">
+    <article className="group flex min-w-0 items-center gap-3 rounded-[14px] px-3 py-3 transition-colors hover:bg-muted/45">
       <CliAppLogo app={app} showBrandLogos={showBrandLogos} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
@@ -6643,51 +6639,42 @@ function CliAppReadyPanel({
 }
 
 function CliAppLogo({ app, showBrandLogos }: { app: CliAppInfo; showBrandLogos: boolean }) {
-  const hasLocalBrand = hasLocalAppBrandIcon(app.logo_url);
+  const bg = app.brand_color || "hsl(var(--muted))";
+  const logoUrls = useMemo(() => logoFallbackUrls(app.logo_url), [app.logo_url]);
+  const { logoUrl, onLogoError, onLogoLoad } = useLogoFallback(logoUrls);
   const initials = app.display_name
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join("") || app.name.slice(0, 2).toUpperCase();
-  const fallbackStyle = app.brand_color
-    ? {
-        backgroundColor: app.brand_color,
-        color: readableBrandForeground(app.brand_color),
-      }
-    : undefined;
 
-  if (showBrandLogos && hasLocalBrand) {
+  if (showBrandLogos && logoUrl) {
     return (
       <span
         className="grid h-11 w-11 shrink-0 place-items-center rounded-[8px] border border-border/45 bg-background"
         style={{ boxShadow: `inset 0 0 0 1px ${app.brand_color ?? "transparent"}22` }}
       >
-        <LocalAppBrandIcon
-          logoUrl={app.logo_url}
-          color={app.brand_color}
-          className="h-6 w-6"
+        <img
+          src={logoUrl}
+          alt=""
+          decoding="async"
+          loading="lazy"
+          className="h-6 w-6 object-contain"
+          onLoad={onLogoLoad}
+          onError={onLogoError}
         />
       </span>
     );
   }
-
   return (
     <span
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-[8px] bg-muted text-[12px] font-semibold text-muted-foreground"
-      style={fallbackStyle}
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-[8px] text-[13px] font-semibold text-white"
+      style={{ backgroundColor: bg }}
     >
       {initials}
     </span>
   );
-}
-
-function readableBrandForeground(color: string): string {
-  const match = color.trim().match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
-  if (!match) return "#ffffff";
-  const [red, green, blue] = match.slice(1).map((value) => Number.parseInt(value, 16));
-  const luminance = (red * 299 + green * 587 + blue * 114) / 255_000;
-  return luminance > 0.58 ? "#111827" : "#ffffff";
 }
 
 function RuntimeSettings({
