@@ -516,10 +516,52 @@ async def test_plain_websocket_message_does_not_mark_webui(bus: MagicMock) -> No
     assert RUNTIME_CONTEXT_INPUT_META not in msg.metadata
 
 
+def test_only_bootstrap_tokens_mark_webui_connections(bus: MagicMock) -> None:
+    channel = _ch(bus)
+    webui_connection = MagicMock()
+    client_connection = MagicMock()
+    webui_token = channel.gateway.tokens.issue_token(300, audience="webui")
+    client_token = channel.gateway.tokens.issue_token(300)
+
+    assert channel._authorize_websocket_handshake(
+        webui_connection,
+        {"token": [webui_token]},
+    ) is None
+    assert channel._authorize_websocket_handshake(
+        client_connection,
+        {"token": [client_token]},
+    ) is None
+
+    assert webui_connection in channel._webui_connections
+    assert client_connection not in channel._webui_connections
+
+
+@pytest.mark.asyncio
+async def test_client_cannot_self_assert_webui_quote_context(bus: MagicMock) -> None:
+    channel = _ch(bus)
+    conn = MagicMock()
+
+    await channel._dispatch_envelope(
+        conn,
+        "custom-client",
+        {
+            "type": "message",
+            "chat_id": "chat-1",
+            "content": "hello",
+            "quoted_context": "must be ignored",
+            "webui": True,
+        },
+    )
+
+    msg = bus.publish_inbound.await_args.args[0]
+    assert RUNTIME_CONTEXT_INPUT_META not in msg.metadata
+
+
 @pytest.mark.asyncio
 async def test_webui_message_projects_quote_to_trusted_runtime_context(bus: MagicMock) -> None:
     channel = _ch(bus)
     conn = MagicMock()
+    channel._webui_connections.add(conn)
 
     await channel._dispatch_envelope(
         conn,

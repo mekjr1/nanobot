@@ -1,8 +1,8 @@
 import { canonicalToolTrace, formatToolCallTrace } from "@/lib/tool-traces";
 import type { ToolProgressEvent } from "@/lib/types";
 
-import { safeActivityDetail } from "./activity-text";
-import { displayWebHost, formatCompactWebUrl, parsePublicHttpUrl } from "./web-url";
+import { redactActivityText, safeActivityDetail } from "./activity-text";
+import { displayWebHost, formatCompactWebUrl, parseSafeActivityHttpUrl } from "./web-url";
 
 export type WebSearchStatus = "running" | "done" | "error";
 
@@ -70,7 +70,8 @@ export function webSearchRunFromEvent(event: ToolProgressEvent): WebSearchRunMod
 
 export function presentWebSearchQuery(query: string): WebSearchQueryPresentation {
   const scopes: string[] = [];
-  const cleanQuery = query
+  const safeQuery = redactActivityText(query);
+  const cleanQuery = safeQuery
     .replace(/(?:^|\s)site:([^\s]+)/gi, (_match, rawSite: string) => {
       const scope = webSearchScope(rawSite);
       if (scope && !scopes.includes(scope)) scopes.push(scope);
@@ -80,7 +81,7 @@ export function presentWebSearchQuery(query: string): WebSearchQueryPresentation
     .trim();
 
   return {
-    query: cleanQuery || query.trim(),
+    query: cleanQuery || safeQuery.trim(),
     ...(scopes.length === 1 ? { scope: scopes[0] } : {}),
   };
 }
@@ -128,7 +129,7 @@ function webSearchSources(result: unknown): WebSearchSource[] {
   const seen = new Set<string>();
   const sources: WebSearchSource[] = [];
   for (const candidate of candidates) {
-    const url = parsePublicHttpUrl(candidate.url);
+    const url = parseSafeActivityHttpUrl(candidate.url);
     if (!url || seen.has(url.href)) continue;
     seen.add(url.href);
     sources.push({
@@ -204,7 +205,7 @@ function firstHttpUrl(value: string): string {
 }
 
 function cleanTitle(value: string): string {
-  return value
+  return redactActivityText(value)
     .replace(/^#+\s*/, "")
     .replace(/^\*\*(.*)\*\*$/, "$1")
     .replace(/^__(.*)__$/, "$1")

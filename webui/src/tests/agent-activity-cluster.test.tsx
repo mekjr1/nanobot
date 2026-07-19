@@ -931,7 +931,7 @@ describe("AgentActivityCluster", () => {
     const anthropicLink = screen.getByText("Building effective agents").closest("a");
     expect(openAiLink).toHaveAttribute(
       "href",
-      "https://openai.com/index/new-tools-for-building-agents/?utm_source=test",
+      "https://openai.com/index/new-tools-for-building-agents/",
     );
     expect(openAiLink).not.toHaveAttribute("title");
     expect(anthropicLink).toHaveAttribute(
@@ -959,6 +959,43 @@ describe("AgentActivityCluster", () => {
     expect(searchStep?.parentElement).toBe(anthropicStep?.parentElement);
     expect(searchStep?.parentElement?.querySelector("ul, li, section")).toBeNull();
     expect(screen.getAllByTestId("activity-step")).toHaveLength(3);
+  });
+
+  it("redacts credentials from web search queries, titles, and links", () => {
+    const query = "release notes access_token=signed-secret";
+    const line = `web_search(${JSON.stringify({ query })})`;
+    render(
+      <AgentActivityCluster
+        messages={[{
+          id: "t-web-search-secret",
+          role: "tool",
+          kind: "trace",
+          content: line,
+          traces: [line],
+          toolEvents: [{
+            phase: "end",
+            call_id: "call-web-search-secret",
+            name: "web_search",
+            arguments: { query },
+            result: [
+              "1. Release sk-proj-secret1234",
+              "   https://example.com/release?api_key=url-secret#details",
+            ].join("\n"),
+          }],
+          createdAt: 1,
+        }]}
+        isTurnStreaming={false}
+        hasBodyBelow={false}
+      />,
+    );
+
+    expect(screen.queryByText(/signed-secret|secret1234|url-secret/)).not.toBeInTheDocument();
+    expect(screen.getByText("Searched release notes access_token=<redacted>")).toBeInTheDocument();
+    expect(screen.getByText("Release <redacted>")).toBeInTheDocument();
+    expect(screen.getByText("Release <redacted>").closest("a")).toHaveAttribute(
+      "href",
+      "https://example.com/release",
+    );
   });
 
   it("renders persisted search progress as one human-readable action", () => {
