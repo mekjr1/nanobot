@@ -938,6 +938,8 @@
       "goalStateCloseAria": "Close goal",
       "send": "Send message",
       "stop": "Stop response",
+      "quotedContext": "Quoted context",
+      "removeQuotedContext": "Remove quoted context",
       "modelNotConfigured": "Model not configured",
       "configureModel": "Configure model",
       "queued": {
@@ -1139,6 +1141,7 @@
     "imageAttachment": "Image attachment",
     "automationSourceFallback": "Automation",
     "automationTriggered": "Triggered automatically",
+    "askAboutSelection": "Ask about this",
     "forkFromHere": "Fork",
     "copyReply": "Copy",
     "copiedReply": "Copied",

@@ -938,6 +938,8 @@
       "goalStateCloseAria": "Fechar objetivo",
       "send": "Enviar mensagem",
       "stop": "Parar resposta",
+      "quotedContext": "Contexto citado",
+      "removeQuotedContext": "Remover contexto citado",
       "modelNotConfigured": "Modelo não configurado",
       "configureModel": "Configurar modelo",
       "queued": {
@@ -1139,6 +1141,7 @@
     "imageAttachment": "Anexo de imagem",
     "automationSourceFallback": "Automação",
     "automationTriggered": "Acionada automaticamente",
+    "askAboutSelection": "Perguntar sobre isto",
     "forkFromHere": "Fazer fork",
     "copyReply": "Copiar",
     "copiedReply": "Copiado",

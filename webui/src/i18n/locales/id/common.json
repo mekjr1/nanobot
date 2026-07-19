@@ -924,6 +924,8 @@
       "goalStateCloseAria": "Tutup tujuan",
       "send": "Kirim pesan",
       "stop": "Hentikan respons",
+      "quotedContext": "Konteks kutipan",
+      "removeQuotedContext": "Hapus konteks kutipan",
       "modelNotConfigured": "Model belum dikonfigurasi",
       "configureModel": "Konfigurasi model",
       "queued": {
@@ -1108,6 +1110,7 @@
     "agentActivityLiveSummary": "Berjalan… · {{reasoning}} langkah · {{tools}} panggilan alat",
     "agentActivityLiveToolsOnly": "Berjalan… · {{tools}} panggilan alat",
     "imageAttachment": "Lampiran gambar",
+    "askAboutSelection": "Tanyakan tentang ini",
     "forkFromHere": "Fork",
     "copyReply": "Salin",
     "copiedReply": "Disalin",

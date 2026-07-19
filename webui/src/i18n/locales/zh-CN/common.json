@@ -937,6 +937,8 @@
       "goalStateSheetTitle": "目标",
       "send": "发送消息",
       "stop": "停止响应",
+      "quotedContext": "引用内容",
+      "removeQuotedContext": "移除引用内容",
       "modelNotConfigured": "模型未配置",
       "configureModel": "配置模型",
       "queued": {
@@ -1139,6 +1141,7 @@
     "imageAttachment": "图片附件",
     "automationSourceFallback": "自动化",
     "automationTriggered": "自动触发",
+    "askAboutSelection": "继续提问",
     "forkFromHere": "分叉",
     "copyReply": "复制",
     "copiedReply": "已复制",
