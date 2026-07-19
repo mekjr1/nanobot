@@ -358,15 +358,19 @@ describe("MarkdownTextRenderer", () => {
   });
 
   it("renders GFM tables in a responsive data surface", () => {
-    render(
+    const { container } = render(
       <MarkdownTextRenderer>
-        {"| Model | Context | Price |\n| --- | ---: | ---: |\n| nanobot | 200k | $1 |"}
+        {
+          "## Models\n\n| Model | Context | Price |\n| --- | ---: | ---: |\n| nanobot | 200k | $1 |\n\n## Notes"
+        }
       </MarkdownTextRenderer>,
     );
 
     const surface = screen.getByTestId("markdown-data-table");
     expect(surface).toHaveClass("overflow-x-auto", "rounded-lg");
     expect(screen.getByRole("table")).toHaveTextContent("nanobot");
+    expect(container.firstElementChild).toHaveClass("space-y-4");
+    expect(container.firstElementChild).not.toHaveClass("space-y-0");
   });
 
   it("uses Streamdown's caret and subtle animation while content is streaming", () => {
