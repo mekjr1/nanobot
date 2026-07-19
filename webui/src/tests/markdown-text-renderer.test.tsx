@@ -373,20 +373,42 @@ describe("MarkdownTextRenderer", () => {
     expect(container.firstElementChild).not.toHaveClass("space-y-0");
   });
 
-  it("uses Streamdown's caret and subtle animation while content is streaming", () => {
+  it("uses a perceptible character reveal while content is streaming", () => {
     const { container } = render(
-      <MarkdownTextRenderer streaming>Still writing</MarkdownTextRenderer>,
+      <MarkdownTextRenderer streaming>春天</MarkdownTextRenderer>,
     );
 
     expect(container.firstElementChild).toHaveClass(
       "[&>*:last-child]:after:content-[var(--streamdown-caret)]",
+      "streaming-text-reveal",
     );
-    const animatedWord = container.querySelector<HTMLElement>("[data-sd-animate]");
-    expect(animatedWord).toBeInTheDocument();
-    expect(animatedWord?.style.getPropertyValue("--sd-animation")).toBe(
-      "sd-nanobot-reveal",
+    const animatedCharacters = container.querySelectorAll<HTMLElement>("[data-nanobot-stream-unit]");
+    expect(animatedCharacters).toHaveLength(2);
+    expect(animatedCharacters[0]).toHaveTextContent("春");
+    expect(animatedCharacters[1]).toHaveTextContent("天");
+  });
+
+  it("reveals appended CJK characters without remounting earlier text", async () => {
+    const { container, rerender } = render(
+      <MarkdownTextRenderer streaming>春</MarkdownTextRenderer>,
     );
-    expect(animatedWord?.style.getPropertyValue("--sd-duration")).toBe("220ms");
+    const firstCharacter = container.querySelector("[data-nanobot-stream-unit]");
+
+    rerender(<MarkdownTextRenderer streaming>春天</MarkdownTextRenderer>);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll("[data-nanobot-stream-unit]")).toHaveLength(2);
+    });
+    expect(container.querySelectorAll("[data-nanobot-stream-unit]")[0]).toBe(firstCharacter);
+  });
+
+  it("avoids character animation nodes for very long streaming responses", () => {
+    const { container } = render(
+      <MarkdownTextRenderer streaming>{"长".repeat(6_001)}</MarkdownTextRenderer>,
+    );
+
+    expect(container.firstElementChild).not.toHaveClass("streaming-text-reveal");
+    expect(container.querySelector("[data-nanobot-stream-unit]")).not.toBeInTheDocument();
   });
 
   it("repairs incomplete streaming markdown without exposing syntax fragments", () => {
@@ -403,7 +425,7 @@ describe("MarkdownTextRenderer", () => {
       </MarkdownTextRenderer>,
     );
     expect(screen.queryByRole("link", { name: "OpenAI" })).not.toBeInTheDocument();
-    expect(screen.getByText("OpenAI")).toBeInTheDocument();
+    expect(container).toHaveTextContent("OpenAI");
 
     rerender(
       <MarkdownTextRenderer streaming>
