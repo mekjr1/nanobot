@@ -32,7 +32,11 @@ from nanobot.bus.outbound_events import (
 from nanobot.bus.queue import MessageBus
 from nanobot.channels.base import BaseChannel
 from nanobot.config.schema import Base
-from nanobot.runtime_context import WEBUI_QUOTE_METADATA, normalize_webui_quote
+from nanobot.runtime_context import (
+    RUNTIME_CONTEXT_INPUT_META,
+    WEBUI_QUOTE_METADATA,
+    webui_quote_runtime_context,
+)
 from nanobot.security.workspace_access import (
     WORKSPACE_SCOPE_METADATA_KEY,
     WorkspaceScopeError,
@@ -698,9 +702,11 @@ class WebSocketChannel(BaseChannel):
                     mcp_presets=mcp_presets or None,
                 )
             if metadata.get("webui") is True:
-                quoted_context = normalize_webui_quote(envelope.get("quoted_context"))
-                if quoted_context:
-                    metadata[WEBUI_QUOTE_METADATA] = quoted_context
+                quote = webui_quote_runtime_context({
+                    WEBUI_QUOTE_METADATA: envelope.get("quoted_context"),
+                })
+                if quote is not None:
+                    metadata[RUNTIME_CONTEXT_INPUT_META] = [quote]
             await self._handle_message(
                 sender_id=client_id,
                 chat_id=cid,

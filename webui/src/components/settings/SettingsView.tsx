@@ -6677,6 +6677,8 @@ function CliAppLogo({ app, showBrandLogos }: { app: CliAppInfo; showBrandLogos: 
           alt=""
           decoding="async"
           loading="lazy"
+          referrerPolicy="no-referrer"
+          draggable={false}
           className={cn(
             "absolute h-6 w-6 object-contain transition-opacity duration-150 motion-reduce:transition-none",
             logoLoaded ? "opacity-100" : "opacity-0",

@@ -373,47 +373,48 @@ describe("MarkdownTextRenderer", () => {
     );
 
     const surface = screen.getByTestId("markdown-data-table");
-    expect(surface).toHaveClass("overflow-x-auto", "rounded-lg");
+    expect(surface).toHaveClass("overflow-x-auto", "rounded-lg", "mb-5");
+    expect(surface).toHaveAttribute("role", "region");
+    expect(surface).toHaveAttribute("tabindex", "0");
+    expect(surface).toHaveAccessibleName("Data table");
     expect(screen.getByRole("table")).toHaveTextContent("nanobot");
     expect(container.firstElementChild).toHaveClass("space-y-4");
     expect(container.firstElementChild).not.toHaveClass("space-y-0");
   });
 
-  it("uses a perceptible character reveal while content is streaming", () => {
+  it("uses Streamdown's incremental reveal while content is streaming", () => {
     const { container } = render(
       <MarkdownTextRenderer streaming>春天</MarkdownTextRenderer>,
     );
 
     expect(container.firstElementChild).toHaveClass(
       "[&>*:last-child]:after:content-[var(--streamdown-caret)]",
-      "streaming-text-reveal",
     );
-    const animatedCharacters = container.querySelectorAll<HTMLElement>("[data-nanobot-stream-unit]");
-    expect(animatedCharacters).toHaveLength(2);
-    expect(animatedCharacters[0]).toHaveTextContent("春");
-    expect(animatedCharacters[1]).toHaveTextContent("天");
+    const animatedUnits = container.querySelectorAll<HTMLElement>("[data-sd-animate]");
+    expect(animatedUnits).toHaveLength(1);
+    expect(animatedUnits[0]).toHaveTextContent("春天");
+    expect(animatedUnits[0].getAttribute("style")).toContain("--sd-duration: 180ms");
   });
 
-  it("reveals appended CJK characters without remounting earlier text", async () => {
+  it("removes animation markup when a streamed response completes", async () => {
     const { container, rerender } = render(
-      <MarkdownTextRenderer streaming>春</MarkdownTextRenderer>,
+      <MarkdownTextRenderer streaming>春天</MarkdownTextRenderer>,
     );
-    const firstCharacter = container.querySelector("[data-nanobot-stream-unit]");
+    expect(container.querySelector("[data-sd-animate]")).toBeInTheDocument();
 
-    rerender(<MarkdownTextRenderer streaming>春天</MarkdownTextRenderer>);
+    rerender(<MarkdownTextRenderer>春天</MarkdownTextRenderer>);
 
     await waitFor(() => {
-      expect(container.querySelectorAll("[data-nanobot-stream-unit]")).toHaveLength(2);
+      expect(container.querySelector("[data-sd-animate]")).not.toBeInTheDocument();
     });
-    expect(container.querySelectorAll("[data-nanobot-stream-unit]")[0]).toBe(firstCharacter);
   });
 
-  it("avoids character animation nodes for very long streaming responses", () => {
+  it("does not create one DOM node per CJK character for long responses", () => {
     const { container } = render(
       <MarkdownTextRenderer streaming>{"长".repeat(6_001)}</MarkdownTextRenderer>,
     );
 
-    expect(container.firstElementChild).not.toHaveClass("streaming-text-reveal");
+    expect(container.querySelectorAll("[data-sd-animate]")).toHaveLength(1);
     expect(container.querySelector("[data-nanobot-stream-unit]")).not.toBeInTheDocument();
   });
 

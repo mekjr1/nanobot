@@ -12,9 +12,11 @@ from nanobot.bus.outbound_events import StreamedResponseEvent
 from nanobot.config.schema import AgentDefaults
 from nanobot.providers.base import GenerationSettings, LLMProvider, LLMResponse, ToolCallRequest
 from nanobot.runtime_context import (
+    RUNTIME_CONTEXT_INPUT_META,
     WEBUI_QUOTE_METADATA,
     RuntimeContextBlock,
     public_history_message,
+    webui_quote_runtime_context,
 )
 from nanobot.session.goal_state import GOAL_STATE_KEY
 from nanobot.utils.llm_runtime import LLMRuntime
@@ -205,13 +207,17 @@ async def test_webui_quote_reaches_model_without_leaking_into_public_history(tmp
     loop = AgentLoop(bus=MessageBus(), provider=provider, workspace=tmp_path, model="test-model")
     loop.consolidator.maybe_consolidate_by_tokens = AsyncMock(return_value=None)
     session = loop.sessions.get_or_create("websocket:chat")
+    quote = webui_quote_runtime_context({
+        WEBUI_QUOTE_METADATA: "the selected answer excerpt",
+    })
+    assert quote is not None
 
     await loop._process_message(InboundMessage(
         channel="websocket",
         sender_id="user",
         chat_id="chat",
         content="What does this mean?",
-        metadata={WEBUI_QUOTE_METADATA: "the selected answer excerpt"},
+        metadata={RUNTIME_CONTEXT_INPUT_META: [quote]},
     ))
 
     request = provider.chat_with_retry.await_args.kwargs["messages"]

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { MessageCircleMore } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -45,6 +45,30 @@ export function AssistantSelectionAction({
   const { t } = useTranslation();
   const [action, setAction] = useState<SelectionActionState | null>(null);
   const frameRef = useRef<number | null>(null);
+  const actionRef = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const element = actionRef.current;
+    if (!action || !element) return;
+    const viewport = window.visualViewport;
+    const viewportLeft = viewport?.offsetLeft ?? 0;
+    const viewportTop = viewport?.offsetTop ?? 0;
+    const viewportRight = viewportLeft + (viewport?.width ?? window.innerWidth);
+    const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+    const rect = element.getBoundingClientRect();
+    const padding = 12;
+    const shiftX = rect.left < viewportLeft + padding
+      ? viewportLeft + padding - rect.left
+      : rect.right > viewportRight - padding
+        ? viewportRight - padding - rect.right
+        : 0;
+    const shiftY = rect.top < viewportTop + padding
+      ? viewportTop + padding - rect.top
+      : rect.bottom > viewportBottom - padding
+        ? viewportBottom - padding - rect.bottom
+        : 0;
+    element.style.translate = `${shiftX}px ${shiftY}px`;
+  }, [action]);
 
   useEffect(() => {
     if (!onQuoteSelection) return;
@@ -69,15 +93,13 @@ export function AssistantSelectionAction({
           return;
         }
 
-        const viewportPadding = 12;
-        const left = Math.min(
-          Math.max(rect.left + rect.width / 2, viewportPadding + 56),
-          window.innerWidth - viewportPadding - 56,
-        );
-        const above = rect.bottom + 52 > window.innerHeight;
+        const viewport = window.visualViewport;
+        const viewportTop = viewport?.offsetTop ?? 0;
+        const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+        const above = rect.bottom + 52 > viewportBottom;
         setAction({
           text,
-          left,
+          left: rect.left + rect.width / 2,
           top: above ? rect.top - 8 : rect.bottom + 8,
           above,
         });
@@ -99,6 +121,8 @@ export function AssistantSelectionAction({
     document.addEventListener("scroll", dismiss, true);
     document.addEventListener("keydown", onKeyDown);
     window.addEventListener("resize", dismiss);
+    window.visualViewport?.addEventListener("resize", dismiss);
+    window.visualViewport?.addEventListener("scroll", dismiss);
     return () => {
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
       document.removeEventListener("selectionchange", updateFromSelection);
@@ -106,6 +130,8 @@ export function AssistantSelectionAction({
       document.removeEventListener("scroll", dismiss, true);
       document.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", dismiss);
+      window.visualViewport?.removeEventListener("resize", dismiss);
+      window.visualViewport?.removeEventListener("scroll", dismiss);
     };
   }, [containerRef, onQuoteSelection]);
 
@@ -113,9 +139,10 @@ export function AssistantSelectionAction({
 
   return createPortal(
     <button
+      ref={actionRef}
       type="button"
       data-selection-follow-up="true"
-      className="fixed z-[80] inline-flex h-9 items-center gap-1.5 rounded-full border border-border/80 bg-popover px-3 text-[13px] font-medium text-popover-foreground shadow-lg shadow-black/10 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:shadow-black/35"
+      className="fixed z-[80] inline-flex h-9 max-w-[calc(100vw-24px)] items-center gap-1.5 rounded-full border border-border/80 bg-popover px-3 text-[13px] font-medium text-popover-foreground shadow-lg shadow-black/10 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:shadow-black/35"
       style={{
         left: action.left,
         top: action.top,
@@ -129,7 +156,7 @@ export function AssistantSelectionAction({
       }}
     >
       <MessageCircleMore className="h-3.5 w-3.5" aria-hidden />
-      {t("message.askAboutSelection")}
+      <span className="truncate">{t("message.askAboutSelection")}</span>
     </button>,
     document.body,
   );

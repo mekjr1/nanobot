@@ -51,14 +51,6 @@ type MarkdownAstNode = {
   };
 };
 
-type HastNode = {
-  type: string;
-  tagName?: string;
-  value?: string;
-  properties?: Record<string, unknown>;
-  children?: HastNode[];
-};
-
 type InlineLinkPreview = {
   href: string;
   host: string;
@@ -254,18 +246,14 @@ const remarkPlugins: NonNullable<StreamdownProps["remarkPlugins"]> = [
 ];
 const rehypePlugins: NonNullable<StreamdownProps["rehypePlugins"]> = [rehypeKatex];
 
-const STREAMING_REVEAL_CHAR_LIMIT = 6_000;
-const STREAMING_REVEAL_SKIP_TAGS = new Set([
-  "annotation",
-  "code",
-  "math",
-  "pre",
-  "style",
-  "svg",
-]);
-const CJK_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-
 const DIRECT_LINKS = { enabled: false } as const;
+const STREAMING_ANIMATION = {
+  animation: "fadeIn",
+  duration: 180,
+  easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+  sep: "word",
+  stagger: 18,
+} as const;
 
 function nodeText(value: ReactNode): string {
   return Children.toArray(value)
@@ -275,57 +263,6 @@ function nodeText(value: ReactNode): string {
       return nodeText(child.props.children);
     })
     .join("");
-}
-
-function streamingTextUnits(value: string): string[] {
-  const units: string[] = [];
-  let latin = "";
-  const flushLatin = () => {
-    if (latin) units.push(latin);
-    latin = "";
-  };
-
-  for (const character of value) {
-    if (CJK_CHARACTER.test(character) || /\s/u.test(character)) {
-      flushLatin();
-      units.push(character);
-    } else {
-      latin += character;
-    }
-  }
-  flushLatin();
-  return units;
-}
-
-function skipsStreamingReveal(node: HastNode): boolean {
-  if (node.tagName && STREAMING_REVEAL_SKIP_TAGS.has(node.tagName)) return true;
-  const className = node.properties?.className;
-  if (typeof className === "string") return className.split(/\s+/u).includes("katex");
-  return Array.isArray(className) && className.includes("katex");
-}
-
-function wrapStreamingText(node: HastNode): void {
-  if (!node.children || skipsStreamingReveal(node)) return;
-
-  node.children = node.children.flatMap((child) => {
-    if (child.type !== "text" || !child.value?.trim()) {
-      wrapStreamingText(child);
-      return [child];
-    }
-    return streamingTextUnits(child.value).map((unit) => {
-      if (/^\s+$/u.test(unit)) return { type: "text", value: unit };
-      return {
-        type: "element",
-        tagName: "span",
-        properties: { dataNanobotStreamUnit: true },
-        children: [{ type: "text", value: unit }],
-      } satisfies HastNode;
-    });
-  });
-}
-
-function rehypeStreamingTextReveal() {
-  return (tree: HastNode) => wrapStreamingText(tree);
 }
 
 function cleanFileReferenceTarget(value: string): string {
@@ -460,6 +397,8 @@ function InlineLinkPreviewRow({ link }: { link: InlineLinkPreview }) {
             className="h-3 w-3 rounded-[2px] object-contain"
             decoding="async"
             loading="lazy"
+            referrerPolicy="no-referrer"
+            draggable={false}
             onLoad={onFaviconLoad}
             onError={onFaviconError}
           />
@@ -585,13 +524,7 @@ export default function MarkdownTextRenderer({
   streaming = false,
   onOpenFilePreview,
 }: MarkdownTextRendererProps) {
-  const revealStreamingText = streaming && children.length <= STREAMING_REVEAL_CHAR_LIMIT;
-  const activeRehypePlugins = useMemo<NonNullable<StreamdownProps["rehypePlugins"]>>(
-    () => revealStreamingText
-      ? [...rehypePlugins, rehypeStreamingTextReveal]
-      : rehypePlugins,
-    [revealStreamingText],
-  );
+  const { t } = useTranslation();
   const components = useMemo<Components>(
     () => ({
       code({ className: cls, children: kids, node: _node, ...props }) {
@@ -700,7 +633,6 @@ export default function MarkdownTextRenderer({
         return (
           <a
             href={href}
-            aria-label={revealStreamingText ? nodeText(markdownChildren) || undefined : undefined}
             target="_blank"
             rel="noreferrer noopener"
             className="text-blue-500 underline underline-offset-2 hover:text-blue-600 dark:text-blue-300 dark:hover:text-blue-200"
@@ -728,9 +660,13 @@ export default function MarkdownTextRenderer({
           <div
             data-testid="markdown-data-table"
             data-table-kind="data"
+            role="region"
+            tabIndex={0}
+            aria-label={t("message.dataTable", { defaultValue: "Data table" })}
             className={cn(
-              "not-prose my-3 w-full max-w-full overflow-x-auto rounded-lg",
+              "not-prose mb-5 mt-3 w-full max-w-full overflow-x-auto rounded-lg",
               "border border-border/65 bg-muted/20",
+              "overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             )}
           >
             <table
@@ -856,7 +792,7 @@ export default function MarkdownTextRenderer({
         );
       },
     }),
-    [highlightCode, onOpenFilePreview, revealStreamingText],
+    [highlightCode, onOpenFilePreview, t],
   );
 
   return (
@@ -864,15 +800,14 @@ export default function MarkdownTextRenderer({
       mode={streaming ? "streaming" : "static"}
       parseIncompleteMarkdown
       isAnimating={streaming}
-      animated={false}
+      animated={streaming ? STREAMING_ANIMATION : false}
       caret={streaming ? "block" : undefined}
       linkSafety={DIRECT_LINKS}
       remarkPlugins={remarkPlugins}
-      rehypePlugins={activeRehypePlugins}
+      rehypePlugins={rehypePlugins}
       components={components}
       className={cn(
         "markdown-content prose max-w-none dark:prose-invert",
-        revealStreamingText && "streaming-text-reveal",
         "prose-headings:mt-4 prose-headings:mb-2 prose-headings:font-semibold prose-headings:tracking-tight",
         "prose-h1:text-lg prose-h2:text-base prose-h3:text-sm prose-h4:text-[13px]",
         "prose-p:my-2",

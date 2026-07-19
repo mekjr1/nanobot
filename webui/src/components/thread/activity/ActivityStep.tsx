@@ -67,6 +67,7 @@ export function ActivityStep({
       <div className={cn("min-w-0", contentClassName)}>
         <div
           data-testid="activity-line"
+          title={typeof label === "string" ? label : undefined}
           className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap"
         >
           <StreamingLabelSheen

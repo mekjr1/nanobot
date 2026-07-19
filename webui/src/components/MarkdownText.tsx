@@ -44,16 +44,20 @@ const MemoizedMarkdownRenderer = memo(function MemoizedMarkdownRenderer({
   );
 });
 
-const STREAMING_HIGHLIGHT_CHAR_LIMIT = 16_000;
-
 class MarkdownRendererBoundary extends Component<
-  { children: ReactNode; fallback: ReactNode },
+  { children: ReactNode; fallback: ReactNode; resetKey: string },
   { failed: boolean }
 > {
   state = { failed: false };
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  componentDidUpdate(previous: Readonly<{ resetKey: string }>) {
+    if (this.state.failed && previous.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false });
+    }
   }
 
   render() {
@@ -78,9 +82,7 @@ export function MarkdownText({
 }: MarkdownTextProps) {
   const renderedSource = children;
   const renderPhase = streaming ? "streaming" : "complete";
-  const highlightCode = streaming
-    ? renderedSource.length <= STREAMING_HIGHLIGHT_CHAR_LIMIT
-    : true;
+  const highlightCode = !streaming;
 
   useEffect(() => {
     if (streaming) preloadMarkdownText();
@@ -99,7 +101,7 @@ export function MarkdownText({
   );
 
   return (
-    <MarkdownRendererBoundary key={renderPhase} fallback={plainFallback}>
+    <MarkdownRendererBoundary resetKey={renderPhase} fallback={plainFallback}>
       <Suspense fallback={plainFallback}>
         <MemoizedMarkdownRenderer
           source={renderedSource}

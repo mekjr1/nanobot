@@ -1,13 +1,15 @@
+import { useEffect } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { MarkdownText } from "@/components/MarkdownText";
 
 const rendererSpy = vi.hoisted(() => vi.fn());
+const rendererMountSpy = vi.hoisted(() => vi.fn());
 const rendererControl = vi.hoisted(() => ({ failStreaming: false }));
 
 vi.mock("@/components/MarkdownTextRenderer", () => ({
-  default: ({
+  default: function MockMarkdownTextRenderer({
     children,
     highlightCode,
     streaming,
@@ -15,7 +17,10 @@ vi.mock("@/components/MarkdownTextRenderer", () => ({
     children: string;
     highlightCode?: boolean;
     streaming?: boolean;
-  }) => {
+  }) {
+    useEffect(() => {
+      rendererMountSpy();
+    }, []);
     if (streaming && rendererControl.failStreaming) {
       throw new Error("incomplete streaming markdown");
     }
@@ -70,6 +75,10 @@ describe("MarkdownText", () => {
     });
 
     expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello");
+    expect(screen.getByTestId("markdown-renderer")).toHaveAttribute(
+      "data-highlight-code",
+      "false",
+    );
 
     rerender(<MarkdownText streaming>hello world</MarkdownText>);
     expect(screen.getByTestId("markdown-renderer")).toHaveTextContent("hello world");
@@ -82,7 +91,22 @@ describe("MarkdownText", () => {
     );
   });
 
-  it("keeps very large streaming snippets plain until the final render", async () => {
+  it("keeps a healthy renderer mounted when streaming completes", async () => {
+    rendererMountSpy.mockClear();
+    const { rerender } = render(
+      <MarkdownText streaming>hello</MarkdownText>,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    rerender(<MarkdownText>hello world</MarkdownText>);
+
+    expect(rendererMountSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("defers syntax highlighting until the final render", async () => {
     rendererSpy.mockClear();
     const largeCode = `\`\`\`ts\n${"const value = 1;\n".repeat(1_100)}\`\`\``;
 

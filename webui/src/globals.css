@@ -252,33 +252,13 @@
     animation: streaming-caret-blink 1s step-end infinite;
   }
 
-  /* Newly streamed text units settle from soft to crisp. Keep the distance tiny:
-     this should make provider deltas feel continuous, not look animated. */
-  @keyframes nanobot-stream-reveal {
-    0% {
-      opacity: 0;
-      filter: blur(1.5px);
-      transform: translateY(1px);
-    }
-    55% {
-      opacity: 0.82;
-      filter: blur(0.3px);
-    }
-    100% {
-      opacity: 1;
-      filter: blur(0);
-      transform: translateY(0);
-    }
-  }
-
-  .streaming-text-reveal [data-nanobot-stream-unit] {
-    animation: nanobot-stream-reveal 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    [data-nanobot-stream-unit],
     [data-sd-animate] {
       animation: none !important;
+    }
+
+    .streaming-text-fallback::after {
+      animation: none;
     }
   }
 
