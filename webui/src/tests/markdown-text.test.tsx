@@ -4,15 +4,21 @@ import { describe, expect, it, vi } from "vitest";
 import { MarkdownText } from "@/components/MarkdownText";
 
 const rendererSpy = vi.hoisted(() => vi.fn());
+const rendererControl = vi.hoisted(() => ({ failStreaming: false }));
 
 vi.mock("@/components/MarkdownTextRenderer", () => ({
   default: ({
     children,
     highlightCode,
+    streaming,
   }: {
     children: string;
     highlightCode?: boolean;
+    streaming?: boolean;
   }) => {
+    if (streaming && rendererControl.failStreaming) {
+      throw new Error("incomplete streaming markdown");
+    }
     rendererSpy({ children, highlightCode });
     return (
       <div
@@ -26,6 +32,32 @@ vi.mock("@/components/MarkdownTextRenderer", () => ({
 }));
 
 describe("MarkdownText", () => {
+  it("recovers markdown rendering when a failed streaming response completes", async () => {
+    rendererControl.failStreaming = true;
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const source = "## Final answer\n\nThis is **important**.";
+
+    try {
+      const { container, rerender } = render(
+        <MarkdownText streaming>{source}</MarkdownText>,
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(container.querySelector(".streaming-text-fallback")?.textContent).toBe(source);
+
+      rendererControl.failStreaming = false;
+      rerender(<MarkdownText>{source}</MarkdownText>);
+
+      expect(screen.getByTestId("markdown-renderer").textContent).toBe(source);
+    } finally {
+      rendererControl.failStreaming = false;
+      consoleError.mockRestore();
+    }
+  });
+
   it("forwards every provider update without an extra UI timer", async () => {
     rendererSpy.mockClear();
     const { rerender } = render(

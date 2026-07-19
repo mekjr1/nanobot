@@ -77,6 +77,7 @@ export function MarkdownText({
   onOpenFilePreview,
 }: MarkdownTextProps) {
   const renderedSource = children;
+  const renderPhase = streaming ? "streaming" : "complete";
   const highlightCode = streaming
     ? renderedSource.length <= STREAMING_HIGHLIGHT_CHAR_LIMIT
     : true;
@@ -98,7 +99,7 @@ export function MarkdownText({
   );
 
   return (
-    <MarkdownRendererBoundary fallback={plainFallback}>
+    <MarkdownRendererBoundary key={renderPhase} fallback={plainFallback}>
       <Suspense fallback={plainFallback}>
         <MemoizedMarkdownRenderer
           source={renderedSource}
