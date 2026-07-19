@@ -89,6 +89,18 @@ function domainFromLogoUrl(url: string): string | null {
   }
 }
 
+/**
+ * A repository favicon identifies the hosting service, not the app itself.
+ * Apps backed by GitHub repositories should keep their distinct initials
+ * instead of appearing to share one GitHub identity.
+ */
+export function isGenericRepositoryLogoUrl(logoUrl: string | null | undefined): boolean {
+  const value = logoUrl?.trim();
+  if (!value) return false;
+  const domain = domainFromLogoUrl(value)?.toLowerCase();
+  return domain === "github.com" || domain?.startsWith("github.com/") === true;
+}
+
 function faviconDomainFromValue(value: string): string {
   const host = value.split("/")[0]?.trim();
   return host || value;
