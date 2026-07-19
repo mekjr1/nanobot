@@ -1631,7 +1631,11 @@ describe("ThreadComposer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Guide" }));
 
-    expect(onSend).toHaveBeenCalledWith("keep the UI minimal");
+    expect(onSend).toHaveBeenCalledWith(
+      "keep the UI minimal",
+      undefined,
+      { continueActiveTurn: true },
+    );
     expect(screen.queryByText("keep the UI minimal")).not.toBeInTheDocument();
   });
 
@@ -1661,7 +1665,11 @@ describe("ThreadComposer", () => {
 
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(onSend).toHaveBeenCalledWith("send this guidance now");
+    expect(onSend).toHaveBeenCalledWith(
+      "send this guidance now",
+      undefined,
+      { continueActiveTurn: true },
+    );
     expect(onSend).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("send this guidance now")).not.toBeInTheDocument();
   });
@@ -1781,7 +1789,11 @@ describe("ThreadComposer", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(onSend).toHaveBeenCalledWith("guide this one now");
+    expect(onSend).toHaveBeenCalledWith(
+      "guide this one now",
+      undefined,
+      { continueActiveTurn: true },
+    );
     expect(onSend).toHaveBeenCalledTimes(1);
     expect(screen.getByText("older guidance")).toBeInTheDocument();
     expect(screen.queryByText("guide this one now")).not.toBeInTheDocument();
@@ -2163,7 +2175,11 @@ describe("ThreadComposer", () => {
     fireEvent.keyDown(screen.getByLabelText("Message input"), { key: "Enter" });
     expect(onSend).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Guide" }));
-    expect(onSend).toHaveBeenCalledWith("remember this edited follow-up");
+    expect(onSend).toHaveBeenCalledWith(
+      "remember this edited follow-up",
+      undefined,
+      { continueActiveTurn: true },
+    );
 
     remount.unmount();
     render(

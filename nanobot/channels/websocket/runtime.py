@@ -999,6 +999,8 @@ class WebSocketChannel(BaseChannel):
             self._stream_text_buffers.setdefault(stream_key, []).append(delta)
         if stream_id is not None:
             body["stream_id"] = stream_id
+        if stream_end and resuming:
+            body["resuming"] = True
         self._transcripts.prepare_and_append(
             chat_id,
             body,

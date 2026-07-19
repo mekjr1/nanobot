@@ -1520,17 +1520,17 @@ export function ThreadComposer({
       const queuedImages = queuedImagesToSendImages(prompt.images);
       setQueuedPrompts((items) => items.filter((item) => item.id !== prompt.id));
       if (text || queuedImages?.length) {
-        const options = prompt.quotedContext
-          ? { quotedContext: prompt.quotedContext }
+        const options: SendOptions | undefined = prompt.quotedContext || isStreaming
+          ? {
+              ...(prompt.quotedContext ? { quotedContext: prompt.quotedContext } : {}),
+              ...(isStreaming ? { continueActiveTurn: true } : {}),
+            }
           : undefined;
-        if (queuedImages?.length && options) onSend(text, queuedImages, options);
-        else if (queuedImages?.length) onSend(text, queuedImages);
-        else if (options) onSend(text, undefined, options);
-        else onSend(text);
+        onSend(text, queuedImages, options);
       }
       requestAnimationFrame(() => textareaRef.current?.focus());
     },
-    [onSend],
+    [isStreaming, onSend],
   );
 
   const sendNextQueuedPrompt = useCallback(() => {
