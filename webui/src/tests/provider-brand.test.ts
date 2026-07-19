@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { faviconUrls, logoFallbackUrls, providerBrand } from "@/lib/provider-brand";
+import {
+  browserSafeFaviconUrls,
+  faviconUrls,
+  logoFallbackUrls,
+  providerBrand,
+} from "@/lib/provider-brand";
 
 describe("provider brand logos", () => {
   it("uses multiple favicon sources before falling back to initials", () => {
@@ -8,6 +13,15 @@ describe("provider brand logos", () => {
       "https://z.ai/favicon.ico",
       "https://icons.duckduckgo.com/ip3/z.ai.ico",
       "https://www.google.com/s2/favicons?domain=z.ai&sz=64",
+    ]);
+  });
+
+  it("uses cross-origin-safe favicon sources first for arbitrary web pages", () => {
+    expect(browserSafeFaviconUrls("openai.com")).toEqual([
+      "https://favicon.im/openai.com?larger=true",
+      "https://www.google.com/s2/favicons?domain=openai.com&sz=64",
+      "https://icons.duckduckgo.com/ip3/openai.com.ico",
+      "https://openai.com/favicon.ico",
     ]);
   });
 

@@ -27,7 +27,7 @@ import {
 } from "@/components/FileReferenceChip";
 import { useLogoFallback } from "@/hooks/useLogoFallback";
 import { inferMediaKind } from "@/lib/media";
-import { faviconUrls } from "@/lib/provider-brand";
+import { browserSafeFaviconUrls } from "@/lib/provider-brand";
 import { remarkTexMath } from "@/lib/remark-tex-math";
 import { cn } from "@/lib/utils";
 
@@ -475,7 +475,7 @@ function InlineLinkPreviewRow({ link }: { link: InlineLinkPreview }) {
 }
 
 function useFaviconFallback(host: string) {
-  const faviconCandidates = useMemo(() => faviconUrls(host), [host]);
+  const faviconCandidates = useMemo(() => browserSafeFaviconUrls(host), [host]);
   const { logoUrl, onLogoError, onLogoLoad } = useLogoFallback(faviconCandidates);
 
   return {

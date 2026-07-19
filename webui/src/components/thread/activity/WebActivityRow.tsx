@@ -3,7 +3,7 @@ import { useMemo } from "react";
 
 import { ActivityStep, type ActivityStepTone } from "@/components/thread/activity/ActivityStep";
 import { useLogoFallback } from "@/hooks/useLogoFallback";
-import { faviconUrls } from "@/lib/provider-brand";
+import { browserSafeFaviconUrls } from "@/lib/provider-brand";
 
 interface WebActivityRowProps {
   title: string;
@@ -49,7 +49,7 @@ export function WebActivityRow({
 }
 
 function WebFavicon({ host, active }: { host: string; active: boolean }) {
-  const candidates = useMemo(() => faviconUrls(host), [host]);
+  const candidates = useMemo(() => browserSafeFaviconUrls(host), [host]);
   const { logoUrl, onLogoError, onLogoLoad } = useLogoFallback(candidates);
 
   if (!logoUrl) {

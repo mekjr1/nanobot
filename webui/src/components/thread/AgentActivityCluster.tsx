@@ -44,6 +44,7 @@ import { useLogoFallback } from "@/hooks/useLogoFallback";
 import { logoFallbackUrls } from "@/lib/provider-brand";
 import { canonicalToolTrace, formatToolCallTrace } from "@/lib/tool-traces";
 import { cn } from "@/lib/utils";
+import { usePageVisibility } from "@/hooks/usePageVisibility";
 import type { CliAppInfo, McpPresetInfo, ToolProgressEvent, UIFileEdit, UIMessage } from "@/lib/types";
 
 const ACTIVITY_SCROLL_NEAR_BOTTOM_PX = 24;
@@ -143,6 +144,7 @@ export function AgentActivityCluster({
   onOpenFilePreview,
 }: AgentActivityClusterProps) {
   const { t } = useTranslation();
+  const pageVisible = usePageVisibility();
   const activityMessages = useMemo(() => coalesceActivityMessages(messages), [messages]);
   const fileEdits = useMemo(
     () => summarizeFileEdits(collectFileEdits(activityMessages), isTurnStreaming),
@@ -270,10 +272,11 @@ export function AgentActivityCluster({
   useEffect(() => cancelActivityScrollFrame, [cancelActivityScrollFrame]);
 
   useEffect(() => {
-    if (!isTurnStreaming) return undefined;
-    const interval = window.setInterval(() => setNow(Date.now()), 500);
+    if (!isTurnStreaming || !pageVisible) return undefined;
+    setNow(Date.now());
+    const interval = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(interval);
-  }, [isTurnStreaming]);
+  }, [isTurnStreaming, pageVisible]);
 
   useEffect(() => {
     const wasStreaming = wasTurnStreamingRef.current;

@@ -42,6 +42,7 @@ type UIMessageTurnFields = Pick<UIMessage, "turnId" | "turnPhase" | "turnSeq">;
 
 const FILE_EDIT_TOOL_NAMES = new Set(["write_file", "edit_file", "apply_patch"]);
 const STREAM_END_IDLE_DELAY_MS = 1000;
+const BACKGROUND_STREAM_FLUSH_INTERVAL_MS = 1_000;
 
 function turnFieldsFromEvent(
   ev: { turn_id?: string; turn_phase?: UITurnPhase; turn_seq?: number },
@@ -548,6 +549,7 @@ export function useNanobotStream(
   const activitySegmentCounterRef = useRef(0);
   const pendingStreamEventsRef = useRef<PendingStreamEvent[]>([]);
   const streamFrameRef = useRef<number | null>(null);
+  const streamTimerRef = useRef<number | null>(null);
   const suppressStreamUntilTurnEndRef = useRef(false);
   const sideChannelTurnIdsRef = useRef<Set<string>>(new Set());
   /** Timer that defers ``isStreaming = false`` after ``stream_end``.
@@ -569,6 +571,10 @@ export function useNanobotStream(
     if (streamFrameRef.current !== null) {
       window.cancelAnimationFrame(streamFrameRef.current);
       streamFrameRef.current = null;
+    }
+    if (streamTimerRef.current !== null) {
+      window.clearTimeout(streamTimerRef.current);
+      streamTimerRef.current = null;
     }
     pendingStreamEventsRef.current = [];
   }, []);
@@ -734,6 +740,10 @@ export function useNanobotStream(
       window.cancelAnimationFrame(streamFrameRef.current);
       streamFrameRef.current = null;
     }
+    if (streamTimerRef.current !== null) {
+      window.clearTimeout(streamTimerRef.current);
+      streamTimerRef.current = null;
+    }
     const events = pendingStreamEventsRef.current;
     const finalAnswerText = options?.finalAnswerText;
     const turn = options?.turn ?? {};
@@ -778,7 +788,17 @@ export function useNanobotStream(
   }, [applyPendingStreamEvents, closeActiveAssistantStream, resolveActiveAssistantIndex]);
 
   const schedulePendingStreamFlush = useCallback(() => {
-    if (streamFrameRef.current !== null) return;
+    if (streamFrameRef.current !== null || streamTimerRef.current !== null) return;
+    if (document.visibilityState === "hidden") {
+      streamTimerRef.current = window.setTimeout(() => {
+        streamTimerRef.current = null;
+        const events = pendingStreamEventsRef.current;
+        if (events.length === 0) return;
+        pendingStreamEventsRef.current = [];
+        setMessages((prev) => applyPendingStreamEvents(prev, events));
+      }, BACKGROUND_STREAM_FLUSH_INTERVAL_MS);
+      return;
+    }
     streamFrameRef.current = window.requestAnimationFrame(() => {
       streamFrameRef.current = null;
       const events = pendingStreamEventsRef.current;
@@ -787,6 +807,16 @@ export function useNanobotStream(
       setMessages((prev) => applyPendingStreamEvents(prev, events));
     });
   }, [applyPendingStreamEvents]);
+
+  useEffect(() => {
+    const flushOnReturn = () => {
+      if (document.visibilityState !== "visible") return;
+      if (pendingStreamEventsRef.current.length === 0) return;
+      flushPendingStreamEvents();
+    };
+    document.addEventListener("visibilitychange", flushOnReturn);
+    return () => document.removeEventListener("visibilitychange", flushOnReturn);
+  }, [flushPendingStreamEvents]);
 
   // Reset local state when switching chats. Do not reset on every
   // ``initialMessages`` update: a brand-new chat can receive an empty/404

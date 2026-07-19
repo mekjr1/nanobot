@@ -263,7 +263,13 @@ describe("MarkdownTextRenderer", () => {
 
     expect(favicon()).toHaveAttribute(
       "src",
-      "https://www.savills.com.hk/favicon.ico",
+      "https://favicon.im/www.savills.com.hk?larger=true",
+    );
+
+    fireEvent.error(favicon()!);
+    expect(favicon()).toHaveAttribute(
+      "src",
+      "https://www.google.com/s2/favicons?domain=www.savills.com.hk&sz=64",
     );
 
     fireEvent.error(favicon()!);
@@ -275,7 +281,7 @@ describe("MarkdownTextRenderer", () => {
     fireEvent.error(favicon()!);
     expect(favicon()).toHaveAttribute(
       "src",
-      "https://www.google.com/s2/favicons?domain=www.savills.com.hk&sz=64",
+      "https://www.savills.com.hk/favicon.ico",
     );
 
     fireEvent.error(favicon()!);
