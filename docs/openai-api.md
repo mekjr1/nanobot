@@ -40,9 +40,9 @@ curl http://127.0.0.1:8900/v1/models \
 
 ## Behavior
 
-- Session isolation: pass `"session_id"` in the request body to isolate conversations; omit for a shared default session (`api:default`)
+- Session isolation: pass `"session_id"` in the request body to isolate conversations; omit for a shared default session (`api:default`). If provided, it must be a string, is trimmed of surrounding whitespace, capped at 128 **UTF-8 bytes** (not characters, so Unicode ids remain usable — e.g. 32 four-byte emoji fit, 33 do not), must be encodable as UTF-8 (no lone surrogates), and must not contain ASCII control characters (including CR/LF) — invalid values return `400`.
 - Single-message input: each request must contain exactly one `user` message
-- Fixed model: omit `model`, or pass the same model shown by `/v1/models`
+- Fixed model: omit `model`, pass the same model shown by `/v1/models`, or pass the stable alias `"nanobot"` — all three are treated as the configured model; any other value returns `400`
 - Streaming: set `stream=true` to receive Server-Sent Events (`text/event-stream`) with OpenAI-compatible delta chunks, terminated by `data: [DONE]`; omit or set `stream=false` for a single JSON response
 - **File uploads**: supports images, PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx) via JSON base64 or `multipart/form-data` (max 10MB per file)
 - API requests run in the synthetic `api` channel, so the `message` tool does **not** automatically deliver to Telegram/Discord/etc. To proactively send to another chat, call `message` with an explicit `channel` and `chat_id` for an enabled channel.
@@ -63,7 +63,98 @@ If `channel` points to a channel that is not enabled in your config, nanobot wil
 
 - `GET /health`
 - `GET /v1/models`
+- `GET /v1/capabilities`
 - `POST /v1/chat/completions`
+
+## OpenLive Integration
+
+nanobot's `/v1` surface is designed to be a first-class backend for OpenLive
+chat frontends, while keeping the important invariant: **nanobot owns memory
+and tools, OpenLive does not.** OpenLive should never send conversation
+history, tool definitions, or a system prompt to nanobot — it only sends the
+latest user turn, and nanobot replies using its own agent loop, session
+store, and tool registry.
+
+The matching client implementation lives on the
+[`mekjr1/openlive` integration branch](https://github.com/mekjr1/openlive/tree/feat/nanobot-integration).
+
+### Setup
+
+```bash
+nanobot serve
+```
+
+- Base URL: `http://<host>:<port>/v1` (default `http://127.0.0.1:8900/v1`)
+- Set `api.apiKey` in `config.json` (or `NANOBOT_API_KEY` via `${VAR}`
+  interpolation) whenever the server is reachable from anywhere other than
+  `127.0.0.1`; nanobot refuses to start otherwise (see **Authentication**
+  above).
+- TLS is not terminated by nanobot itself — put a reverse proxy (nginx,
+  Caddy, Cloudflare Tunnel, etc.) in front of `nanobot serve` for any
+  deployment reachable outside localhost, and point OpenLive at the proxy's
+  HTTPS URL.
+
+### Capabilities discovery
+
+Before wiring up a new deployment, OpenLive can call `GET /v1/capabilities` to
+confirm the contract instead of hard-coding assumptions:
+
+```bash
+curl http://127.0.0.1:8900/v1/capabilities -H "Authorization: ******"
+```
+
+The response reports the fixed model name (and its stable alias), that
+session/history/tools are agent-managed, that requests must contain exactly
+one user message, SSE streaming support (including
+`stream_options.include_usage`), image support, and whether `api.apiKey` is
+configured (never the key value itself).
+
+### Model alias for offline fallback
+
+`POST /v1/chat/completions` accepts the stable alias `"nanobot"` in the
+`model` field as equivalent to the configured model name — use it (or omit
+`model` entirely) before live model discovery via `GET /v1/models` has run,
+for example on OpenLive's first request after startup. `GET /v1/models` also
+lists this alias alongside the real model name. Any other `model` value is
+still rejected with `400`.
+
+### Chat ID → session_id mapping
+
+Map each stable OpenLive chat/conversation ID directly to nanobot's
+`session_id` field so the two systems agree on where a conversation lives:
+
+```json
+{ "messages": [{"role": "user", "content": "hi"}], "session_id": "openlive-chat-42" }
+```
+
+Reusing the same `session_id` for a given OpenLive chat is what lets nanobot
+replay prior turns from its own session store; there is no need (and no
+support) for OpenLive to resend prior turns itself. Every successful
+response — streaming or not — echoes the normalized session id back via the
+`X-Nanobot-Session-Id` response header, so OpenLive can confirm which
+nanobot session handled the request without nanobot leaking its internal
+`api:<session_id>` storage key. `session_id` must be a plain string of at
+most 128 UTF-8 bytes (Unicode is fine — this is a byte cap, not a character
+count) with no control characters and no unencodable content (e.g. lone
+surrogates); malformed values (wrong type, too many bytes, or containing
+embedded newlines) are rejected with `400` rather than silently truncated or
+forwarded into the internal key.
+
+### Images
+
+Send images the same way as any other client of this API: base64
+`data:` URLs in the multimodal `content` array, or file uploads via
+`multipart/form-data` (see **File Upload** sections below). Remote
+`image_url` links are rejected.
+
+### Streaming and usage
+
+Set `"stream": true` for SSE. If OpenLive also sets
+`"stream_options": {"include_usage": true}`, nanobot appends one extra
+`chat.completion.chunk` with an empty `choices` array and populated `usage`
+right before `[DONE]`, matching the OpenAI wire contract. Omitting
+`stream_options` keeps the stream exactly as before (content chunks, a
+`finish_reason: "stop"` chunk, then `[DONE]`).
 
 ## curl
 
