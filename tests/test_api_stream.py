@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -11,6 +12,7 @@ import pytest_asyncio
 
 from nanobot.api.server import (
     _SSE_DONE,
+    SESSION_ID_HEADER,
     _sse_chunk,
     create_app,
 )
@@ -61,7 +63,7 @@ def test_sse_done_format() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _make_streaming_agent(tokens: list[str]) -> MagicMock:
+def _make_streaming_agent(tokens: list[str], usage: dict[str, int] | None = None) -> MagicMock:
     """Create a mock agent that streams tokens via on_stream callback."""
     agent = MagicMock()
     agent._connect_mcp = AsyncMock()
@@ -69,16 +71,19 @@ def _make_streaming_agent(tokens: list[str]) -> MagicMock:
 
     async def fake_process_direct(*, content="", media=None, session_key="",
                                   channel="", chat_id="", on_stream=None,
-                                  on_stream_end=None, **kwargs):
+                                  on_stream_end=None, usage_sink=None, **kwargs):
         if on_stream:
             for token in tokens:
                 await on_stream(token)
         if on_stream_end:
             await on_stream_end()
+        if usage_sink is not None:
+            usage_sink.clear()
+            usage_sink.update(usage or {})
         return " ".join(tokens)
 
     agent.process_direct = fake_process_direct
-    agent._last_usage = {}
+    agent._last_usage = usage if usage is not None else {}
     return agent
 
 
@@ -381,3 +386,243 @@ async def test_streaming_backend_failure_does_not_emit_success_terminator(aiohtt
     body = await resp.text()
     assert '"finish_reason": "stop"' not in body
     assert "[DONE]" not in body
+
+
+# ---------------------------------------------------------------------------
+# stream_options.include_usage
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(not HAS_AIOHTTP, reason="aiohttp not installed")
+@pytest.mark.asyncio
+async def test_stream_include_usage_emits_final_usage_chunk(aiohttp_client) -> None:
+    """stream_options.include_usage=true should append a usage-only chunk before [DONE]."""
+    agent = _make_streaming_agent(
+        ["Hello", " world"], usage={"prompt_tokens": 10, "completion_tokens": 5}
+    )
+    app = create_app(agent, model_name="test-model", api_key=API_KEY)
+    client = await aiohttp_client(app)
+
+    resp = await client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        },
+    )
+    assert resp.status == 200
+    body = await resp.text()
+    data_lines = [
+        line[len("data: "):] for line in body.split("\n") if line.startswith("data: ")
+    ]
+    assert data_lines[-1] == "[DONE]"
+
+    chunks = [json.loads(line) for line in data_lines[:-1]]
+    finish_chunk = chunks[-2]
+    usage_chunk = chunks[-1]
+
+    assert finish_chunk["choices"][0]["finish_reason"] == "stop"
+    assert usage_chunk["choices"] == []
+    assert usage_chunk["object"] == "chat.completion.chunk"
+    assert usage_chunk["id"] == finish_chunk["id"]
+    assert usage_chunk["usage"] == {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15,
+    }
+
+
+@pytest.mark.skipif(not HAS_AIOHTTP, reason="aiohttp not installed")
+@pytest.mark.asyncio
+async def test_stream_without_stream_options_is_unchanged(aiohttp_client) -> None:
+    """Clients that omit stream_options should not see a usage chunk."""
+    agent = _make_streaming_agent(
+        ["Hello"], usage={"prompt_tokens": 10, "completion_tokens": 5}
+    )
+    app = create_app(agent, model_name="test-model", api_key=API_KEY)
+    client = await aiohttp_client(app)
+
+    resp = await client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={"messages": [{"role": "user", "content": "hi"}], "stream": True},
+    )
+    assert resp.status == 200
+    body = await resp.text()
+    data_lines = [
+        line[len("data: "):] for line in body.split("\n") if line.startswith("data: ")
+    ]
+    chunks = [json.loads(line) for line in data_lines[:-1]]
+    assert all("usage" not in c for c in chunks)
+    assert chunks[-1]["choices"][0]["finish_reason"] == "stop"
+
+
+@pytest.mark.skipif(not HAS_AIOHTTP, reason="aiohttp not installed")
+@pytest.mark.asyncio
+async def test_stream_include_usage_false_omits_usage_chunk(aiohttp_client) -> None:
+    """Explicit include_usage=false should behave like it was omitted."""
+    agent = _make_streaming_agent(
+        ["Hello"], usage={"prompt_tokens": 10, "completion_tokens": 5}
+    )
+    app = create_app(agent, model_name="test-model", api_key=API_KEY)
+    client = await aiohttp_client(app)
+
+    resp = await client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream": True,
+            "stream_options": {"include_usage": False},
+        },
+    )
+    assert resp.status == 200
+    body = await resp.text()
+    data_lines = [
+        line[len("data: "):] for line in body.split("\n") if line.startswith("data: ")
+    ]
+    chunks = [json.loads(line) for line in data_lines[:-1]]
+    assert all("usage" not in c for c in chunks)
+
+
+@pytest.mark.skipif(not HAS_AIOHTTP, reason="aiohttp not installed")
+@pytest.mark.asyncio
+async def test_stream_include_usage_skips_chunk_when_usage_unavailable(aiohttp_client) -> None:
+    """No usage chunk should be emitted if the agent never populated the
+    per-request usage sink."""
+    agent = _make_streaming_agent(["Hello"], usage={})
+    app = create_app(agent, model_name="test-model", api_key=API_KEY)
+    client = await aiohttp_client(app)
+
+    resp = await client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        },
+    )
+    assert resp.status == 200
+    body = await resp.text()
+    data_lines = [
+        line[len("data: "):] for line in body.split("\n") if line.startswith("data: ")
+    ]
+    chunks = [json.loads(line) for line in data_lines[:-1]]
+    assert all("usage" not in c for c in chunks)
+
+
+@pytest.mark.skipif(not HAS_AIOHTTP, reason="aiohttp not installed")
+@pytest.mark.asyncio
+async def test_stream_concurrent_sessions_do_not_swap_usage(aiohttp_client) -> None:
+    """Two concurrent streaming requests for different sessions must each
+    report their own usage chunk, never another session's -- regression test
+    for reading usage back from a shared ``agent_loop._last_usage`` instance
+    attribute instead of a request-local sink allocated per call.
+    """
+    usage_by_session = {
+        "api:stream-a": {"prompt_tokens": 7, "completion_tokens": 1},
+        "api:stream-b": {"prompt_tokens": 333, "completion_tokens": 33},
+    }
+
+    agent = MagicMock()
+    agent._connect_mcp = AsyncMock()
+    agent.close_mcp = AsyncMock()
+
+    async def fake_process_direct(*, content="", media=None, session_key="",
+                                   channel="", chat_id="", on_stream=None,
+                                   on_stream_end=None, usage_sink=None,
+                                   **kwargs: Any) -> str:
+        # stream-a finishes after stream-b starts, so a shared/global usage
+        # attribute would be overwritten by stream-b before stream-a's
+        # caller reads it back -- exactly the race this test guards against.
+        if session_key == "api:stream-a":
+            await asyncio.sleep(0.05)
+        if on_stream:
+            await on_stream(session_key)
+        if on_stream_end:
+            await on_stream_end()
+        agent._last_usage = usage_by_session[session_key]
+        if usage_sink is not None:
+            usage_sink.clear()
+            usage_sink.update(usage_by_session[session_key])
+        return session_key
+
+    agent.process_direct = fake_process_direct
+
+    app = create_app(agent, model_name="test-model", api_key=API_KEY)
+    client = await aiohttp_client(app)
+
+    async def _call(session_id: str):
+        return await client.post(
+            "/v1/chat/completions",
+            headers=AUTH_HEADERS,
+            json={
+                "messages": [{"role": "user", "content": "hi"}],
+                "session_id": session_id,
+                "stream": True,
+                "stream_options": {"include_usage": True},
+            },
+        )
+
+    resp_a, resp_b = await asyncio.gather(_call("stream-a"), _call("stream-b"))
+    assert resp_a.status == 200
+    assert resp_b.status == 200
+
+    def _usage_chunk(body: str) -> dict:
+        data_lines = [
+            line[len("data: "):] for line in body.split("\n") if line.startswith("data: ")
+        ]
+        chunks = [json.loads(line) for line in data_lines[:-1]]
+        return next(c for c in chunks if "usage" in c)["usage"]
+
+    usage_a = _usage_chunk(await resp_a.text())
+    usage_b = _usage_chunk(await resp_b.text())
+
+    assert usage_a["prompt_tokens"] == 7
+    assert usage_a["completion_tokens"] == 1
+    assert usage_b["prompt_tokens"] == 333
+    assert usage_b["completion_tokens"] == 33
+
+
+# ---------------------------------------------------------------------------
+# Session-id response header on the streaming path
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(not HAS_AIOHTTP, reason="aiohttp not installed")
+@pytest.mark.asyncio
+async def test_stream_session_header_reflects_default_session(aiohttp_client) -> None:
+    agent = _make_streaming_agent(["ok"])
+    app = create_app(agent, model_name="m", api_key=API_KEY)
+    client = await aiohttp_client(app)
+
+    resp = await client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={"messages": [{"role": "user", "content": "hi"}], "stream": True},
+    )
+    assert resp.status == 200
+    assert resp.headers[SESSION_ID_HEADER] == "default"
+
+
+@pytest.mark.skipif(not HAS_AIOHTTP, reason="aiohttp not installed")
+@pytest.mark.asyncio
+async def test_stream_session_header_reflects_custom_session_id(aiohttp_client) -> None:
+    agent = _make_streaming_agent(["ok"])
+    app = create_app(agent, model_name="m", api_key=API_KEY)
+    client = await aiohttp_client(app)
+
+    resp = await client.post(
+        "/v1/chat/completions",
+        headers=AUTH_HEADERS,
+        json={
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream": True,
+            "session_id": "my-session",
+        },
+    )
+    assert resp.status == 200
+    assert resp.headers[SESSION_ID_HEADER] == "my-session"

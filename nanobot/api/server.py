@@ -1,7 +1,8 @@
-"""OpenAI-compatible HTTP API server for a fixed nanobot session.
+"""OpenAI-compatible HTTP API server for persistent nanobot sessions.
 
-Provides /v1/chat/completions and /v1/models endpoints.
-All requests route to a single persistent API session.
+Provides /v1/chat/completions, /v1/models, and /v1/capabilities endpoints.
+Each request routes to a persistent nanobot session keyed by an optional
+client-supplied session_id (or the fixed default session when omitted).
 """
 
 from __future__ import annotations
@@ -32,19 +33,30 @@ from nanobot.utils.runtime import EMPTY_FINAL_RESPONSE_MESSAGE
 
 __all__ = (
     "MAX_FILE_SIZE",
+    "MODEL_ALIAS",
+    "SESSION_ID_HEADER",
     "_FileSizeExceeded",
     "_save_base64_data_url",
     "create_app",
     "handle_chat_completions",
+    "handle_capabilities",
 )
 
 
 API_SESSION_KEY = "api:default"
 API_CHAT_ID = "default"
+# Stable model alias accepted as equivalent to the configured model name.
+# OpenLive (and similar integrators) use this fixed id as an offline
+# fallback before live model discovery via GET /v1/models completes.
+MODEL_ALIAS = "nanobot"
+# Response header carrying the normalized (secret-free) session id so external
+# integrations (e.g. OpenLive) can correlate replies with nanobot sessions.
+SESSION_ID_HEADER = "X-Nanobot-Session-Id"
 _AGENT_LOOP_KEY = web.AppKey[Any]("agent_loop")
 _MODEL_NAME_KEY = web.AppKey[str]("model_name")
 _REQUEST_TIMEOUT_KEY = web.AppKey[float]("request_timeout")
 _SESSION_LOCKS_KEY = web.AppKey[dict]("session_locks")
+_API_KEY_CONFIGURED_KEY = web.AppKey[bool]("api_key_configured")
 _MISSING = object()
 
 
@@ -75,14 +87,23 @@ def _error_json(status: int, message: str, err_type: str = "invalid_request_erro
     )
 
 
+def _usage_payload(usage: dict[str, int] | None) -> dict[str, int]:
+    """Normalize a raw usage dict to the OpenAI prompt/completion/total shape."""
+    prompt = (usage or {}).get("prompt_tokens", 0)
+    completion = (usage or {}).get("completion_tokens", 0)
+    total = (usage or {}).get("total_tokens", 0) or prompt + completion
+    return {
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "total_tokens": total,
+    }
+
+
 def _chat_completion_response(
     content: str,
     model: str,
     usage: dict[str, int] | None = None,
 ) -> dict[str, Any]:
-    prompt = (usage or {}).get("prompt_tokens", 0)
-    completion = (usage or {}).get("completion_tokens", 0)
-    total = (usage or {}).get("total_tokens", 0) or prompt + completion
     return {
         "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
         "object": "chat.completion",
@@ -95,12 +116,53 @@ def _chat_completion_response(
                 "finish_reason": "stop",
             }
         ],
-        "usage": {
-            "prompt_tokens": prompt,
-            "completion_tokens": completion,
-            "total_tokens": total,
-        },
+        "usage": _usage_payload(usage),
     }
+
+
+def _normalize_session_id(session_id: str | None) -> str:
+    """Return the client-facing session id, defaulting to the fixed session name.
+
+    This value never includes the internal ``api:`` key prefix, so it is safe
+    to echo back to external callers (e.g. via ``SESSION_ID_HEADER``). Callers
+    must pass an already-validated id (see ``_validate_session_id``).
+    """
+    return session_id.strip() if session_id and session_id.strip() else API_CHAT_ID
+
+
+_MAX_SESSION_ID_BYTES = 128
+
+
+def _validate_session_id(session_id: Any) -> str | None:
+    """Validate and normalize an optional client-supplied session_id.
+
+    The result is embedded in the internal ``api:<id>`` lock/session key and
+    echoed back verbatim via ``SESSION_ID_HEADER``, so it must be constrained
+    before use: reject non-string values, trim surrounding whitespace, cap
+    the length at ``_MAX_SESSION_ID_BYTES`` *UTF-8 bytes* (not characters, so
+    Unicode session ids remain supported while the on-the-wire/storage size
+    stays bounded), reject values that cannot be encoded as UTF-8 (e.g. lone
+    surrogates), and reject ASCII control characters (including CR/LF, which
+    could otherwise enable response-header injection). Returns ``None`` when
+    no usable id was supplied, so the caller falls back to the fixed default
+    session.
+    """
+    if session_id is None:
+        return None
+    if not isinstance(session_id, str):
+        raise ValueError("session_id must be a string")
+    trimmed = session_id.strip()
+    if not trimmed:
+        return None
+    try:
+        encoded_len = len(trimmed.encode("utf-8"))
+    except UnicodeEncodeError as e:
+        raise ValueError("session_id must be valid UTF-8") from e
+    if encoded_len > _MAX_SESSION_ID_BYTES:
+        raise ValueError(f"session_id must be {_MAX_SESSION_ID_BYTES} UTF-8 bytes or fewer")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in trimmed):
+        raise ValueError("session_id must not contain control characters")
+    return trimmed
 
 
 def _response_text(value: Any) -> str:
@@ -130,6 +192,23 @@ def _sse_chunk(delta: str, model: str, chunk_id: str, finish_reason: str | None 
                 "finish_reason": finish_reason,
             }
         ],
+    }
+    return f"data: {_json.dumps(payload)}\n\n".encode()
+
+
+def _sse_usage_chunk(model: str, chunk_id: str, usage: dict[str, int] | None) -> bytes:
+    """Format a final usage-only chunk for ``stream_options.include_usage``.
+
+    Mirrors the OpenAI wire contract: an empty ``choices`` list and a populated
+    ``usage`` object, sent after the finish-reason chunk and before ``[DONE]``.
+    """
+    payload = {
+        "id": chunk_id,
+        "object": "chat.completion.chunk",
+        "created": int(time.time()),
+        "model": model,
+        "choices": [],
+        "usage": _usage_payload(usage),
     }
     return f"data: {_json.dumps(payload)}\n\n".encode()
 
@@ -239,6 +318,7 @@ async def handle_chat_completions(request: web.Request) -> web.Response:
     model_name: str = _app_value(request.app, _MODEL_NAME_KEY, "model_name", "nanobot")
 
     stream = False
+    include_usage = False
     try:
         if content_type.startswith("multipart/"):
             text, media_paths, session_id, requested_model = await _parse_multipart(request)
@@ -248,9 +328,14 @@ async def handle_chat_completions(request: web.Request) -> web.Response:
             except Exception:
                 return _error_json(400, "Invalid JSON body")
             stream = body.get("stream", False)
+            stream_options = body.get("stream_options") or {}
+            include_usage = bool(
+                isinstance(stream_options, dict) and stream_options.get("include_usage")
+            )
             requested_model = body.get("model")
             text, media_paths = _parse_json_content(body)
             session_id = body.get("session_id")
+        session_id = _validate_session_id(session_id)
     except ValueError as e:
         return _error_json(400, str(e))
     except _FileSizeExceeded as e:
@@ -259,10 +344,11 @@ async def handle_chat_completions(request: web.Request) -> web.Response:
         logger.exception("Error parsing upload")
         return _error_json(413, "File too large or invalid upload")
 
-    if requested_model and requested_model != model_name:
+    if requested_model and requested_model != model_name and requested_model != MODEL_ALIAS:
         return _error_json(400, f"Only configured model '{model_name}' is available")
 
     session_key = f"api:{session_id}" if session_id else API_SESSION_KEY
+    normalized_session_id = _normalize_session_id(session_id)
     session_locks: dict[str, asyncio.Lock] = _app_value(
         request.app,
         _SESSION_LOCKS_KEY,
@@ -280,12 +366,17 @@ async def handle_chat_completions(request: web.Request) -> web.Response:
         resp.content_type = "text/event-stream"
         resp.headers["Cache-Control"] = "no-cache"
         resp.headers["Connection"] = "keep-alive"
+        resp.headers[SESSION_ID_HEADER] = normalized_session_id
         await resp.prepare(request)
 
         chunk_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
         queue: asyncio.Queue[str | None] = asyncio.Queue()
         stream_failed = False
         emitted_content = False
+        # Request-local usage sink: allocated fresh per call so concurrent
+        # requests (different sessions) can never observe each other's
+        # token usage, unlike the shared `agent_loop._last_usage` attribute.
+        usage_sink: dict[str, int] = {}
 
         async def _on_stream(token: str) -> None:
             nonlocal emitted_content
@@ -312,6 +403,7 @@ async def handle_chat_completions(request: web.Request) -> web.Response:
                             chat_id=API_CHAT_ID,
                             on_stream=_on_stream,
                             on_stream_end=_on_stream_end,
+                            usage_sink=usage_sink,
                         ),
                         timeout=timeout_s,
                     )
@@ -340,11 +432,17 @@ async def handle_chat_completions(request: web.Request) -> web.Response:
 
         if not stream_failed:
             await resp.write(_sse_chunk("", model_name, chunk_id, finish_reason="stop"))
+            if include_usage and usage_sink:
+                await resp.write(_sse_usage_chunk(model_name, chunk_id, usage_sink))
             await resp.write(_SSE_DONE)
         return resp
 
     # -- non-streaming path (original logic) --
     fallback = EMPTY_FINAL_RESPONSE_MESSAGE
+    # Request-local usage sink: allocated fresh per call so concurrent
+    # requests (different sessions) can never observe each other's token
+    # usage, unlike the shared `agent_loop._last_usage` attribute.
+    usage_sink: dict[str, int] = {}
 
     try:
         async with session_lock:
@@ -356,6 +454,7 @@ async def handle_chat_completions(request: web.Request) -> web.Response:
                         session_key=session_key,
                         channel="api",
                         chat_id=API_CHAT_ID,
+                        usage_sink=usage_sink,
                     ),
                     timeout=timeout_s,
                 )
@@ -371,6 +470,7 @@ async def handle_chat_completions(request: web.Request) -> web.Response:
                             channel="api",
                             chat_id=API_CHAT_ID,
                             persist_user_message=False,
+                            usage_sink=usage_sink,
                         ),
                         timeout=timeout_s,
                     )
@@ -389,31 +489,101 @@ async def handle_chat_completions(request: web.Request) -> web.Response:
         return _error_json(500, "Internal server error", err_type="server_error")
 
     return web.json_response(
-        _chat_completion_response(response_text, model_name, getattr(agent_loop, "_last_usage", None))
+        _chat_completion_response(response_text, model_name, usage_sink),
+        headers={SESSION_ID_HEADER: normalized_session_id},
     )
 
 
 async def handle_models(request: web.Request) -> web.Response:
     """GET /v1/models"""
     model_name = _app_value(request.app, _MODEL_NAME_KEY, "model_name", "nanobot")
-    return web.json_response(
+    data = [
         {
-            "object": "list",
-            "data": [
-                {
-                    "id": model_name,
-                    "object": "model",
-                    "created": 0,
-                    "owned_by": "nanobot",
-                }
-            ],
+            "id": model_name,
+            "object": "model",
+            "created": 0,
+            "owned_by": "nanobot",
         }
-    )
+    ]
+    if MODEL_ALIAS != model_name:
+        # Advertise the stable alias too so integrators (e.g. OpenLive) that
+        # discover models via this endpoint see it alongside the real name.
+        data.append(
+            {
+                "id": MODEL_ALIAS,
+                "object": "model",
+                "created": 0,
+                "owned_by": "nanobot",
+            }
+        )
+    return web.json_response({"object": "list", "data": data})
 
 
 async def handle_health(request: web.Request) -> web.Response:
     """GET /health"""
     return web.json_response({"status": "ok"})
+
+
+async def handle_capabilities(request: web.Request) -> web.Response:
+    """GET /v1/capabilities — machine-readable contract for integrators (e.g. OpenLive).
+
+    Describes the invariants that distinguish this API from a generic
+    OpenAI-compatible endpoint: nanobot owns session history and tools, so
+    callers must send exactly one user message per request. Client-defined
+    tool definitions are unsupported — nanobot manages its own tool registry,
+    and any such field is ignored rather than validated or executed. No
+    secrets are included; the
+    ``auth.configured`` flag only reports whether a Bearer key is required.
+    """
+    model_name = _app_value(request.app, _MODEL_NAME_KEY, "model_name", "nanobot")
+    api_key_configured = bool(_app_value(request.app, _API_KEY_CONFIGURED_KEY, "api_key_configured", False))
+    return web.json_response(
+        {
+            "object": "nanobot.capabilities",
+            "version": 1,
+            "model": {
+                "name": model_name,
+                "fixed": True,
+                "aliases": [MODEL_ALIAS],
+                "note": (
+                    "The 'model' field in requests is optional; if set, it must match "
+                    f"this name or the stable alias '{MODEL_ALIAS}'."
+                ),
+            },
+            "session": {
+                "managed_by": "nanobot",
+                "supports_session_id": True,
+                "default_session_id": API_CHAT_ID,
+                "header": SESSION_ID_HEADER,
+            },
+            "chat_completions": {
+                "path": "/v1/chat/completions",
+                "single_user_message_required": True,
+                "history_managed_by_agent": True,
+                "tools_managed_by_agent": True,
+                "accepts_arbitrary_history": False,
+                "client_tools_supported": False,
+                "client_tools_note": (
+                    "Nanobot manages its own tool registry; a top-level 'tools' field "
+                    "in the request body is not supported and is ignored, not executed."
+                ),
+                "streaming": {
+                    "supported": True,
+                    "protocol": "sse",
+                    "terminator": "[DONE]",
+                    "include_usage_supported": True,
+                },
+                "images": {
+                    "supported": True,
+                    "formats": ["base64_data_url", "multipart_form_data"],
+                    "remote_urls_supported": False,
+                },
+            },
+            "auth": {
+                "configured": api_key_configured,
+            },
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -440,6 +610,7 @@ def create_app(
     app[_MODEL_NAME_KEY] = model_name
     app[_REQUEST_TIMEOUT_KEY] = request_timeout
     app[_SESSION_LOCKS_KEY] = {}  # per-user locks, keyed by session_key
+    app[_API_KEY_CONFIGURED_KEY] = bool(api_key)
 
     @web.middleware
     async def auth_middleware(request: web.Request, handler) -> web.StreamResponse:
@@ -459,5 +630,6 @@ def create_app(
 
     app.router.add_post("/v1/chat/completions", handle_chat_completions)
     app.router.add_get("/v1/models", handle_models)
+    app.router.add_get("/v1/capabilities", handle_capabilities)
     app.router.add_get("/health", handle_health)
     return app

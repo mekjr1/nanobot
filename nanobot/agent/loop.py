@@ -160,6 +160,7 @@ class TurnContext:
     hook_factories: list[AgentTurnHookFactory] = field(default_factory=list)
     turn_scopes: list[AbstractContextManager[Any]] = field(default_factory=list)
     tools: ToolRegistry | None = None
+    usage_sink: dict[str, int] | None = None
 
     turn_wall_started_at: float = field(default_factory=time.time)
     visible_run_started_at: float | None = None
@@ -785,6 +786,7 @@ class AgentLoop:
         turn_scopes: list[AbstractContextManager[Any]] | None = None,
         tools: ToolRegistry | None = None,
         request_context: RequestContext | None = None,
+        usage_sink: dict[str, int] | None = None,
     ) -> tuple[str | None, list[str], list[dict], str, bool]:
         """Run the agent iteration loop.
 
@@ -792,6 +794,12 @@ class AgentLoop:
         *on_stream_end(resuming)*: called when a streaming session finishes.
         ``resuming=True`` means tool calls follow (spinner should restart);
         ``resuming=False`` means this is the final response.
+
+        *usage_sink*: optional caller-owned dict populated in-place with this
+        turn's token usage. Unlike ``self._last_usage`` (a shared instance
+        attribute that concurrent turns can overwrite before a caller reads
+        it back), a sink is request-local when the caller allocates a fresh
+        dict per call, making usage reporting safe under concurrency.
 
         Returns (final_content, tools_used, messages, stop_reason, had_injections).
         """
@@ -962,6 +970,9 @@ class AgentLoop:
             reset_request_context(request_token)
             reset_file_states(file_state_token)
         self._last_usage = result.usage
+        if usage_sink is not None:
+            usage_sink.clear()
+            usage_sink.update(result.usage)
         if result.stop_reason == "max_iterations":
             logger.warning("Max iterations ({}) reached", self.max_iterations)
             should_stream = turn_continuation.should_stream_budget_response(
@@ -1376,6 +1387,7 @@ class AgentLoop:
         hook_factories: list[AgentTurnHookFactory] | None = None,
         tools: ToolRegistry | None = None,
         runtime: LLMRuntime | None = None,
+        usage_sink: dict[str, int] | None = None,
     ) -> OutboundMessage | None:
         """Process a single inbound message and return the response."""
         if runtime is None:
@@ -1420,6 +1432,7 @@ class AgentLoop:
             hooks=list(hooks or []),
             hook_factories=list(hook_factories or []),
             tools=tools,
+            usage_sink=usage_sink,
         )
 
         while ctx.state is not TurnState.DONE:
@@ -1670,6 +1683,7 @@ class AgentLoop:
             turn_scopes=ctx.turn_scopes,
             tools=ctx.tools,
             request_context=ctx.request_context,
+            usage_sink=ctx.usage_sink,
         )
         final_content, tools_used, all_msgs, stop_reason, had_injections = result
         ctx.final_content = final_content
@@ -1984,8 +1998,16 @@ class AgentLoop:
         tools: ToolRegistry | None = None,
         persist_user_message: bool = True,
         runtime: LLMRuntime | None = None,
+        usage_sink: dict[str, int] | None = None,
     ) -> OutboundMessage | None:
-        """Process a message directly and return the outbound payload."""
+        """Process a message directly and return the outbound payload.
+
+        *usage_sink*: optional dict the caller owns and passes in fresh per
+        request; populated in-place with this turn's token usage. Preferred
+        over reading ``self._last_usage`` afterwards, since that attribute is
+        shared across concurrent turns and can be overwritten by another
+        session before the caller gets a chance to read it back.
+        """
         await self._connect_mcp()
         metadata: dict[str, Any] = {}
         if not persist_user_message:
@@ -2015,6 +2037,8 @@ class AgentLoop:
                     kwargs["tools"] = tools
                 if runtime is not None:
                     kwargs["runtime"] = runtime
+                if usage_sink is not None:
+                    kwargs["usage_sink"] = usage_sink
                 return await self._process_message(
                     msg,
                     **kwargs,
